@@ -171,3 +171,10 @@ green-dot Ready status.
 Version 2026.06 (internal build 26): the hotkey row on Home
 (Ctrl + Win, hold to talk) is centred exactly on the window's
 central vertical line as one group.
+
+Version 2026.07 (internal build 27): centred headings --
+Settings A design (centred Settings heading + subtitle, Model
+heading, picker label and downloaded note, and the Version /
+update status / Check for Updates stack; toggle rows stay
+left-text / right-toggle) and centred Custom Vocabulary
+headings + confirmation on Home.

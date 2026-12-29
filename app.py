@@ -683,11 +683,14 @@ class Dictation:
         card = self._canvas(r, 48, 528, 614, 184)
         self._rounded(card, 1, 1, 613, 183, 16, fill=t["card"],
                       outline=t["edge"], width=1)
-        self._label(r, 76, 546, "Custom Vocabulary",
-                    (SERIF, 16, "bold"), t["ink"], bg=t["card"])
-        self._label(r, 76, 576,
+        # Headings centred on the window's central line (vocab-centred
+        # preview), like the rest of Home.
+        self._label(r, cx, 546, "Custom Vocabulary",
+                    (SERIF, 16, "bold"), t["ink"], anchor="n",
+                    bg=t["card"])
+        self._label(r, cx, 576,
                     "Names and terms AirScript should recognise",
-                    (SANS, 11), t["sub"], bg=t["card"])
+                    (SANS, 11), t["sub"], anchor="n", bg=t["card"])
         entry_bg = self._canvas(r, 76, 610, 458, 44)
         entry_bg.configure(bg=t["card"])
         self._rounded(entry_bg, 1, 1, 457, 43, 10, fill=t["bg"],
@@ -719,26 +722,28 @@ class Dictation:
             r, textvariable=self.vocab_feedback, font=(SANS_MED, 11),
             bg=t["card"], fg="#4c8a4c" if self._vocab_feedback_ok
             else t["accent_dark"], bd=0, padx=0, pady=0)
-        self._vocab_feedback_label.place(x=76, y=669)
+        self._vocab_feedback_label.place(x=cx, y=669, anchor="n")
         # No footer on Home: Version + updates are in Settings only.
 
     def _build_updates_section(self, r, t):
-        """Settings updates section (home-settings-v2 preview):
-        divider at y=594, Version left, update status under it
+        """Settings updates section (Settings A centred-headings
+        preview): divider at y=604, then Version, update status
         (up to date / update available, shown right here after
-        clicking), Check for Updates button right -- which becomes
-        Download & install when a newer version exists."""
-        line = self._canvas(r, 0, 594, self.WIN_W, 2)
+        clicking) and the Check for Updates button -- which becomes
+        Download & Install when a newer version exists -- all
+        centred as one stack on the central line."""
+        cx = self.WIN_W // 2
+        line = self._canvas(r, 0, 604, self.WIN_W, 2)
         line.create_line(48, 1, 662, 1, fill=t["edge"], width=1)
-        self._label(r, 48, 612, f"Version {APP_VERSION}",
-                    (SANS, 11), t["sub"])
+        self._label(r, cx, 616, f"Version {APP_VERSION}",
+                    (SANS, 11), t["sub"], anchor="n")
         self._update_status_label = tk.Label(
             r, text=self._update_status_text, font=(SANS_MED, 11),
             bg=t["bg"], fg=self._update_status_fg(t), bd=0, padx=0,
-            pady=0, wraplength=400, justify="left", anchor="nw")
-        self._update_status_label.place(x=48, y=640)
+            pady=0, wraplength=614, justify="center", anchor="n")
+        self._update_status_label.place(x=cx, y=642, anchor="n")
         self._update_btn, self._update_btn_text = self._rounded_button(
-            r, 462, 608, 200, 52, 12, self._update_btn_label(),
+            r, cx - 100, 668, 200, 52, 12, self._update_btn_label(),
             (SANS_MED, 12), t["bg"], t["accent"], t["accent_dark"],
             self._update_clicked)
 
@@ -758,27 +763,35 @@ class Dictation:
         return "Check for Updates"
 
     def _build_settings(self, r, t):
-        """Grouped settings (home-settings-v2 preview): toggles card,
-        Model, then Version + updates. Custom Vocabulary is Home only."""
-        self._label(r, 48, 108, "Settings", (SERIF, 26, "bold"), t["ink"])
-        card = self._canvas(r, 48, 164, 614, 252)
+        """Grouped settings (Settings A centred-headings preview):
+        centred Settings heading + subtitle, toggles card (rows stay
+        left-text / right-toggle for readability), centred Model
+        heading / picker label / downloaded note, then the centred
+        Version + updates stack. Custom Vocabulary is Home only."""
+        cx = self.WIN_W // 2
+        self._label(r, cx, 100, "Settings", (SERIF, 26, "bold"),
+                    t["ink"], anchor="n")
+        self._label(r, cx, 142, "Dictation, model and updates",
+                    (SANS, 11), t["sub"], anchor="n")
+        card = self._canvas(r, 48, 170, 614, 252)
         card.configure(bg=t["bg"])
         self._rounded(card, 1, 1, 613, 251, 16, fill=t["card"],
                       outline=t["edge"], width=1)
         card.create_line(28, 90, 586, 90, fill=t["edge"], width=1)
         card.create_line(28, 168, 586, 168, fill=t["edge"], width=1)
-        self._toggle_row(r, 188, "Cleanup",
+        self._toggle_row(r, 194, "Cleanup",
                          "Remove um / uh, fix punctuation", self.cleanup)
-        self._toggle_row(r, 266, "Symbol Commands",
+        self._toggle_row(r, 272, "Symbol Commands",
                          "Say \u201cat sign Sharad\u201d to get @Sharad",
                          self.symbol_commands)
-        self._toggle_row(r, 344, "Restore Clipboard",
+        self._toggle_row(r, 350, "Restore Clipboard",
                          "Put your old clipboard back after paste",
                          self.restore)
         # Model picker: full preview width, square arrow segment with a
         # small triangle; selecting never downloads (button below does).
-        self._label(r, 48, 452, "Model", (SERIF, 14, "bold"), t["ink"])
-        picker = self._canvas(r, 48, 488, 614, 52, cursor="hand2")
+        self._label(r, cx, 436, "Model", (SERIF, 14, "bold"),
+                    t["ink"], anchor="n")
+        picker = self._canvas(r, 48, 464, 614, 52, cursor="hand2")
         self._rounded(picker, 1, 1, 613, 51, 10, fill=t["bg"],
                       outline=t["edge"], width=1)
         self._rounded(picker, 562, 1, 613, 51, 10, fill=t["card"],
@@ -788,18 +801,21 @@ class Dictation:
         picker.create_polygon(580, 20, 596, 20, 588, 32, fill=t["sub"],
                               outline="")
         self._model_picker = picker
+        # Label centred in the field area left of the arrow segment.
         self._model_picker_text = picker.create_text(
-            20, 26, text=self.model_var.get(), font=(SANS, 12),
-            fill=t["ink"], anchor="w")
+            281, 26, text=self.model_var.get(), font=(SANS, 12),
+            fill=t["ink"])
         picker.bind("<Button-1>", lambda e: self._open_model_popup())
-        # Downloaded note / Download Model button / progress, y~552.
-        self._model_state = self._label(r, 48, 552, "", (SANS, 11),
-                                        t["sub"])
+        # Downloaded note / Download Model button / progress,
+        # centred under the picker (Settings A preview).
+        self._model_state = self._label(r, cx, 524, "", (SANS, 11),
+                                        t["sub"], anchor="n")
         self._model_bar = ttk.Progressbar(
             r, style="AirScript.Horizontal.TProgressbar",
             mode="determinate", maximum=100, length=250)
         self._model_btn, _ = self._rounded_button(
-            r, 502, 544, 160, 36, 10, "Download Model", (SANS_MED, 12),
+            r, cx - 80, 548, 160, 36, 10, "Download Model",
+            (SANS_MED, 12),
             t["accent"], t["accent"], "#ffffff",
             self._download_model_clicked)
         self._model_btn.place_forget()
@@ -992,7 +1008,8 @@ class Dictation:
             self._model_bar.place_forget()
             if self._downloading_model:
                 self._model_btn.place_forget()
-                self._model_bar.place(x=412, y=556, width=250, height=14)
+                self._model_bar.place(x=self.WIN_W // 2 - 125, y=556,
+                                      width=250, height=14)
             elif is_model_downloaded(self.cfg.model, BASE):
                 self._model_btn.place_forget()
                 self._model_state.configure(
@@ -1000,7 +1017,8 @@ class Dictation:
                     fg="#7ee2a0" if self.theme == "dark" else "#5a8c50")
             else:
                 self._model_state.configure(text="Not downloaded yet", fg=self.t["sub"])
-                self._model_btn.place(x=502, y=544, width=160, height=36)
+                self._model_btn.place(x=self.WIN_W // 2 - 80, y=548,
+                                      width=160, height=36)
         except tk.TclError:
             pass
 
