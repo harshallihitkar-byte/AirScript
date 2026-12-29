@@ -178,3 +178,10 @@ heading, picker label and downloaded note, and the Version /
 update status / Check for Updates stack; toggle rows stay
 left-text / right-toggle) and centred Custom Vocabulary
 headings + confirmation on Home.
+
+Version 2026.08 (internal build 28): Settings vertical spacing
+(settings-spacing preview) -- balanced rhythm with equal section
+gaps: centred heading/subtitle, evenly spaced toggle rows in the
+card, Model heading/picker/downloaded note, and the Version /
+update status / Check for Updates stack, with balanced top and
+bottom margins. Toggle rows stay left-text / right-toggle.
