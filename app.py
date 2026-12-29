@@ -20,18 +20,47 @@ THEMES = {
     "light": dict(bg="#ffffff", card="#faf6ee", edge="#e8dec8", ink="#221e18",
                   sub="#706656", faint="#968c78", accent="#b08d2a",
                   accent_dark="#96741f", soft="#f4eacd", pill_edge="#d6be82",
-                  pill_bg="#ffffff", pill_text="#282218", pill_alpha=0.78, toggle_off="#ddd2ba",
+                  pill_bg="#ffffff", pill_text="#282218", toggle_off="#ddd2ba",
                   transcribing="#c98a1b", tray_bg=(255,255,255),
                   tray_soft=(244,234,205), tray_accent=(176,141,42)),
     "dark": dict(bg="#0b1220", card="#121e33", edge="#24365a", ink="#eaf2ff",
                  sub="#a9bcd8", faint="#7d90b3", accent="#38bdf8",
                  accent_dark="#0284c7", soft="#16324f", pill_edge="#2b4a73",
-                 pill_bg="#0e1930", pill_text="#eaf2ff", pill_alpha=0.82, toggle_off="#2a3d5f",
+                 pill_bg="#0e1930", pill_text="#eaf2ff", toggle_off="#2a3d5f",
                  transcribing="#fbbf24", tray_bg=(11,18,32),
                  tray_soft=(22,50,79), tray_accent=(56,189,248)),
 }
-SERIF = "Georgia"
+SERIF = "Lora"          # bundled (fonts_data.py), Georgia fallback in main()
 SANS = "Segoe UI"
+
+def _register_bundled_fonts():
+    """Register bundled Lora privately on Windows (no install needed).
+    Fonts ship base64 in fonts_data.py; decoded once to a cache folder
+    beside the app (or %LOCALAPPDATA% if that is read-only)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import base64, ctypes
+        from fonts_data import FONTS
+        cache = os.path.join(BASE, "fonts")
+        try:
+            os.makedirs(cache, exist_ok=True)
+            probe = os.path.join(cache, ".write-test")
+            open(probe, "w").close(); os.remove(probe)
+        except OSError:
+            cache = os.path.join(os.environ.get("LOCALAPPDATA", BASE),
+                                 "AirScript", "fonts")
+            os.makedirs(cache, exist_ok=True)
+        for name, data in FONTS.items():
+            path = os.path.join(cache, name)
+            raw = base64.b64decode(data)
+            if not (os.path.exists(path) and os.path.getsize(path) == len(raw)):
+                with open(path, "wb") as f:
+                    f.write(raw)
+            # FR_PRIVATE = 0x10: usable by this process only
+            ctypes.windll.gdi32.AddFontResourceExW(path, 0x10, 0)
+    except Exception:
+        log.exception("bundled Lora registration failed; Georgia fallback")
 
 def _load_theme():
     try:
@@ -79,12 +108,12 @@ def _canonical_hotkey(keys):
 
 
 class Overlay:
-    """Always-on-top floating pill, bottom-centre: small 132x34,
-    glass-transparent waveform only (no text/time, no side circles),
-    both themes.
+    """Always-on-top floating pill, bottom-centre: small solid 110x28
+    capsule, waveform only (no text/time, no side circles, no
+    transparency), both themes.
     All methods are safe to call from worker threads (marshalled to Tk)."""
 
-    W, H = 132, 34
+    W, H = 110, 28
     _TRANSPARENT = "#010101"  # keyed out via -transparentcolor on Windows
 
     def __init__(self, root, theme="light"):
@@ -104,7 +133,7 @@ class Overlay:
         except tk.TclError:
             pass                               # non-Windows: pill still shows
         try:
-            win.attributes("-alpha", self.t["pill_alpha"])  # glass: see-through
+            win.attributes("-alpha", 1.0)  # solid pill, no transparency
         except tk.TclError:
             pass
         win.configure(bg=self._TRANSPARENT)
@@ -125,16 +154,18 @@ class Overlay:
         win.withdraw()
 
     def _bar_x(self, i):
-        return self.W // 2 + (i - 2) * 10
+        return self.W // 2 + (i - 2) * 8
 
     def _draw_pill(self):
-        # One smooth rounded shape only -- no circles at either end.
+        # One proper capsule only -- semicircular ends, no side circles.
         c, w, h, r, t = self.canvas, self.W, self.H, self.H // 2, self.t
-        pill = c.create_polygon(
-            r, 1, w - r, 1, w - 1, r, w - 1, h - r,
-            w - r, h - 1, r, h - 1, 1, h - r, 1, r,
-            smooth=True, splinesteps=24,
-            fill=t["pill_bg"], outline=t["pill_edge"], width=1)
+        pts = []
+        for cx, start in ((w - r, -90), (r, 90)):   # right cap, then left cap
+            for a in range(start, start + 181, 10):
+                rad = math.radians(a)
+                pts += [cx + (r - 1) * math.cos(rad), r + (r - 1) * math.sin(rad)]
+        pill = c.create_polygon(pts, smooth=False,
+                                fill=t["pill_bg"], outline=t["pill_edge"], width=1)
         self._pill_items = [pill]
         c.tag_lower(pill)
 
@@ -146,7 +177,7 @@ class Overlay:
             self.canvas.delete(item)
         self._draw_pill()
         try:
-            self.win.attributes("-alpha", self.t["pill_alpha"])
+            self.win.attributes("-alpha", 1.0)
         except tk.TclError:
             pass
         for bar in self.bars:
@@ -177,8 +208,8 @@ class Overlay:
         self.win.deiconify()
         self.win.lift()
         self.win.attributes("-topmost", True)
-        try:  # re-apply glass alpha: setting it while withdrawn may not stick
-            self.win.attributes("-alpha", self.t["pill_alpha"])
+        try:  # solid pill: keep alpha pinned at 1.0
+            self.win.attributes("-alpha", 1.0)
         except tk.TclError:
             pass
         if self._tick_id is None:
@@ -203,11 +234,11 @@ class Overlay:
         self._phase += 0.35
         cy = self.H // 2
         if self.state == "listening":
-            fill, speed, maxamp = self.t["accent"], 1.6, 9
+            fill, speed, maxamp = self.t["accent"], 1.6, 7
         elif self.state == "transcribing":
-            fill, speed, maxamp = self.t["transcribing"], 0.8, 6
+            fill, speed, maxamp = self.t["transcribing"], 0.8, 5
         else:  # ready: gentle waveform flash
-            fill, speed, maxamp = self.t["accent"], 1.0, 5
+            fill, speed, maxamp = self.t["accent"], 1.0, 4
         for i, bar in enumerate(self.bars):
             amp = 2 + (maxamp - 2) * abs(math.sin(self._phase * speed + i * 0.9))
             x = self._bar_x(i)
@@ -261,7 +292,7 @@ class Dictation:
                         style="arc", outline=t["accent"], width=3)               # cradle
         logo.create_line(42, 58, 42, 66, fill=self.t["accent"], width=3)
         logo.create_line(33, 66, 51, 66, fill=self.t["accent"], width=3)
-        tk.Label(r, text="AirScript", font=(SERIF, 30, "bold"),
+        tk.Label(r, text="AirScript", font=(SERIF, 32),
                  bg=t["bg"], fg=t["ink"]).pack(pady=(2, 2))
         tk.Label(r, text="Offline dictation  —  hold, speak, release",
                  font=(SANS, 11), bg=t["bg"], fg=t["sub"]).pack()
@@ -270,12 +301,12 @@ class Dictation:
         parts = [p.strip() for p in self.cfg.hotkey.split("+") if p.strip()]
         for i, part in enumerate(parts):
             if i:
-                tk.Label(chips, text="+", font=(SANS, 11, "bold"),
+                tk.Label(chips, text="+", font=(SERIF, 12, "bold"),
                          bg=t["bg"], fg=t["faint"]).pack(side="left", padx=5)
             chip = tk.Frame(chips, bg=t["card"], highlightbackground=t["edge"],
                             highlightthickness=1)
             chip.pack(side="left")
-            tk.Label(chip, text=part.title(), font=(SANS, 11, "bold"),
+            tk.Label(chip, text=part.title(), font=(SERIF, 12, "bold"),
                      bg=t["card"], fg=t["ink"], padx=12, pady=5).pack()
         tk.Label(chips, text="  hold to talk", font=(SANS, 11),
                  bg=t["bg"], fg=t["sub"]).pack(side="left", padx=6)
@@ -292,7 +323,7 @@ class Dictation:
                   foreground=[("readonly", t["ink"])])
         # hotkey picker: preset dropdown + press-keys capture, applied live
         hk = tk.Frame(r, bg=t["bg"]); hk.pack(pady=(0, 14))
-        tk.Label(hk, text="Hotkey", font=(SANS, 11, "bold"),
+        tk.Label(hk, text="Hotkey", font=(SERIF, 12, "bold"),
                  bg=t["bg"], fg=t["sub"]).pack(side="left", padx=(0, 8))
         values = list(HOTKEY_PRESETS)
         if self.cfg.hotkey not in values:
@@ -305,7 +336,7 @@ class Dictation:
         hk_box.bind("<<ComboboxSelected>>", lambda e: self._hotkey_picked())
         self._capture_btn = tk.Button(
             hk, text="Press keys\u2026" if not self._capturing else "Press keys now\u2026",
-            command=self._start_capture, font=(SANS, 11, "bold"),
+            command=self._start_capture, font=(SERIF, 12, "bold"),
             bg=t["card"], fg=t["ink"], activebackground=t["soft"],
             activeforeground=t["ink"], relief="flat", bd=0,
             highlightbackground=t["edge"], highlightthickness=1,
@@ -325,19 +356,19 @@ class Dictation:
                          on_flip=self._theme_changed)
         # model + actions
         row = tk.Frame(r, bg=t["bg"]); row.pack(fill="x", padx=28)
-        tk.Label(row, text="Model", font=(SANS, 11, "bold"),
+        tk.Label(row, text="Model", font=(SERIF, 12, "bold"),
                  bg=t["bg"], fg=t["sub"]).pack(side="left", padx=(0, 8))
         box = ttk.Combobox(row, textvariable=self.model_var, values=MODELS,
                            state="readonly", width=11, style="AirScript.TCombobox",
                            font=(SANS, 11))
         box.pack(side="left")
         box.bind("<<ComboboxSelected>>", lambda e: self._model_changed())
-        tk.Button(row, text="Quit", command=self._quit, font=(SANS, 11, "bold"),
+        tk.Button(row, text="Quit", command=self._quit, font=(SERIF, 12, "bold"),
                   bg=t["accent"], fg="#ffffff", activebackground=t["accent_dark"],
                   activeforeground="#ffffff", relief="flat", bd=0,
                   padx=22, pady=7, cursor="hand2").pack(side="right")
         tk.Button(row, text="Hide to tray", command=self._hide,
-                  font=(SANS, 11, "bold"), bg=t["card"], fg=t["ink"],
+                  font=(SERIF, 12, "bold"), bg=t["card"], fg=t["ink"],
                   activebackground=t["soft"], activeforeground=t["ink"],
                   relief="flat", bd=0, highlightbackground=t["edge"],
                   highlightthickness=1, padx=14, pady=7,
@@ -350,7 +381,7 @@ class Dictation:
         row = tk.Frame(parent, bg=self.t["card"])
         row.pack(fill="x", padx=18, pady=12)
         text = tk.Frame(row, bg=self.t["card"]); text.pack(side="left", fill="x", expand=True)
-        tk.Label(text, text=title, font=(SANS, 12, "bold"),
+        tk.Label(text, text=title, font=(SERIF, 13, "bold"),
                  bg=self.t["card"], fg=self.t["ink"], anchor="w").pack(fill="x")
         tk.Label(text, text=desc, font=(SANS, 10), wraplength=275,
                  justify="left", bg=self.t["card"], fg=self.t["faint"],
@@ -630,11 +661,19 @@ class Dictation:
             except Exception: log.exception("clipboard restore failed")
 
 def main():
+    global SERIF
     cfg = Config.load(CONFIG_PATH)
     if not os.path.exists(CONFIG_PATH):
         try: cfg.save(CONFIG_PATH)
         except Exception: log.exception("could not write default config")
+    _register_bundled_fonts()
     root = tk.Tk(); root.title("AirScript"); root.geometry("460x710")
+    try:
+        from tkinter import font as tkfont
+        if "Lora" not in tkfont.families(root):
+            SERIF = "Georgia"
+    except Exception:
+        pass
     root.minsize(440, 680)
     Dictation(root, cfg); root.mainloop()
 

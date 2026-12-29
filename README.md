@@ -8,9 +8,8 @@ No account, no cloud, no word limit. Local Whisper (faster-whisper, **small** de
 2. Double-click **`install.bat`** (one time).
 3. Double-click **`run.bat`**.
 4. Click where you want text, hold **Ctrl+Alt** (either order), speak, release
-   either key. A floating pill at the bottom of the screen confirms it:
-   **Ready** flash on start, pulsing red dot + **Listening...** while held,
-   **Transcribing...** after release, then it hides and text is pasted.
+   either key. A small glass waveform pill at the bottom centre confirms
+   it while held / transcribing, then hides and text is pasted.
    First dictation downloads the model (~500 MB for small), then fully offline.
    ~1–3 s wait for 10 s speech on CPU; RAM ~1–2 GB.
 
@@ -19,7 +18,7 @@ Double-click **`build_exe.bat`** → `dist\AirScript\AirScript.exe`
 (onedir build; keep the whole folder together, `config.json` sits beside the exe).
 The exe cannot be built on Linux — PyInstaller does not cross-compile.
 
-## Settings — `config.json` (beside app.py / exe, restart to apply hotkey)
+## Settings — in-app picker, or `config.json` (beside app.py / exe)
 | Key | Default | Meaning |
 |---|---|---|
 | `hotkey` | `ctrl+alt` | Hold combo; e.g. `ctrl+shift+space`, `ctrl+alt+d` |
@@ -29,7 +28,9 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `restore_clipboard` | `true` | Put your old clipboard back after pasting |
 | `min_seconds` | `0.3` | Ignore taps shorter than this |
 
-Window also has Cleanup / Restore toggles and a model picker (saved to config).
+Window has Cleanup / Restore / Dark-mode toggles, a model picker and a
+hotkey picker (preset dropdown or **Press keys…** capture) -- all applied
+live and saved to config, no restart needed.
 **Hide to tray** / closing the window minimises to the system tray; tray icon
 shows status, right-click to show/quit. Errors go to **`airscript.log`**.
 
@@ -42,8 +43,11 @@ Cleanup + config/hotkey logic, pure stdlib, runs anywhere.
 ## Limits
 - English-first; names/technical words may mishear on small (try `medium` if PC allows).
 - Cleanup is rules-based, not AI rewriting.
-- Hotkey is global; some apps may also react to the combo. Change it in config if so.
+- Hotkey is global; some apps may also react to the combo. Change it with
+  the in-app hotkey picker if so.
 - Needs microphone permission. Pasting into admin (elevated) apps may be blocked
   unless AirScript also runs as admin.
 - Clipboard restore is best-effort (0.35 s delay); very slow apps could paste the old text.
 - Not yet tested on Harshal's PC: mic, global hotkey, tray, paste need the Windows check.
+
+Font: Lora (SIL OFL 1.1, licence in `fonts/OFL.txt`), bundled subset in `fonts_data.py`, registered privately at startup — no install needed. Floating pill: solid 110x28 capsule, waveform only, bottom-centre.
