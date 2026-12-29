@@ -6,5 +6,6 @@
   "restore_clipboard": true,
   "sample_rate": 16000,
   "min_seconds": 0.3,
-  "custom_vocabulary": ""
+  "custom_vocabulary": "",
+  "github_token": ""
 }

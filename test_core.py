@@ -1,4 +1,6 @@
-import json, os, tempfile, unittest
+import json, os, tempfile, unittest, zipfile
+import updater
+from core import APP_BUILD
 from core import (Config, clean_text, normalize_vocabulary, parse_hotkey,
                   transcribe_options, trim_silence, vocabulary_prompt)
 
@@ -81,6 +83,46 @@ class TestTrimSilence(unittest.TestCase):
         self.assertEqual(len(trim_silence(audio, 16000)), 16000)
     def test_empty(self):
         self.assertEqual(trim_silence([], 16000), [])
+
+class TestUpdater(unittest.TestCase):
+    def test_parse_build(self):
+        self.assertEqual(updater.parse_build_number("build-7"), 7)
+        self.assertIsNone(updater.parse_build_number("v1.0"))
+        self.assertIsNone(updater.parse_build_number(None))
+        self.assertGreaterEqual(APP_BUILD, 7)
+    def test_select_asset(self):
+        rel = {"assets": [{"name": "other.zip"}, {"name": updater.ASSET_NAME, "url": "u"}]}
+        self.assertEqual(updater.select_asset(rel)["url"], "u")
+        self.assertIsNone(updater.select_asset({"assets": []}))
+    def test_stage_zip_requires_exe_and_rejects_slip(self):
+        with tempfile.TemporaryDirectory() as d:
+            good = os.path.join(d, "good.zip")
+            with zipfile.ZipFile(good, "w") as z:
+                z.writestr("AirScript.exe", b"MZ"); z.writestr("config.json", "{}")
+            out = updater.stage_zip(good, os.path.join(d, "new"))
+            self.assertTrue(os.path.isfile(os.path.join(out, "AirScript.exe")))
+            bad = os.path.join(d, "bad.zip")
+            with zipfile.ZipFile(bad, "w") as z:
+                z.writestr("../evil.exe", b"MZ")
+            with self.assertRaises(updater.UpdateError):
+                updater.stage_zip(bad, os.path.join(d, "new2"))
+            noexe = os.path.join(d, "noexe.zip")
+            with zipfile.ZipFile(noexe, "w") as z:
+                z.writestr("readme.txt", "hi")
+            with self.assertRaises(updater.UpdateError):
+                updater.stage_zip(noexe, os.path.join(d, "new3"))
+    def test_install_script_preserves_and_backs_up(self):
+        script, backup = updater.build_install_script(
+            r"C:\AirScript", r"C:\Temp\new", 7, 1234)
+        self.assertIn("backup-build7", backup)
+        self.assertIn("config.json", script)
+        self.assertIn("1234", script)
+        self.assertIn("Start-Process", script)
+    def test_token_config_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "config.json")
+            Config(github_token="  abc  ").save(p)
+            self.assertEqual(Config.load(p).github_token, "abc")
 
 if __name__ == "__main__":
     unittest.main()

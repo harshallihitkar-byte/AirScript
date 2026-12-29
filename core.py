@@ -3,6 +3,9 @@ import json, math, os, re
 from dataclasses import dataclass, asdict
 
 MODELS = ("tiny", "base", "small", "medium", "large-v3")
+# Release build number: GitHub tag is build-<n>; bump before each push
+# so the shipped exe knows its own version for the update check.
+APP_BUILD = 7
 MODIFIERS = {"ctrl", "alt", "shift", "win"}
 # keys allowed as the non-modifier part of a hotkey
 NAMED_KEYS = {"space", "tab", "caps lock", "f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"}
@@ -35,6 +38,7 @@ class Config:
     sample_rate: int = 16000
     min_seconds: float = 0.3
     custom_vocabulary: str = ""
+    github_token: str = ""  # optional read-only token for update check
 
     def validate(self):
         parse_hotkey(self.hotkey)
@@ -48,6 +52,9 @@ class Config:
             raise ValueError("min_seconds must be between 0 and 5")
         if not isinstance(self.custom_vocabulary, str):
             raise ValueError("custom_vocabulary must be text")
+        if not isinstance(self.github_token, str):
+            raise ValueError("github_token must be text")
+        self.github_token = self.github_token.strip()
         # Normalise once so saved config and prompt always agree.
         self.custom_vocabulary = ", ".join(normalize_vocabulary(self.custom_vocabulary))
         return self

@@ -5,8 +5,9 @@ Config: config.json beside this file. Log: airscript.log beside this file.
 import json, logging, math, os, queue, sys, threading, time, tkinter as tk
 from tkinter import ttk
 
-from core import (Config, clean_text, normalize_vocabulary, parse_hotkey,
-                  transcribe_options, trim_silence, MODELS)
+from core import (APP_BUILD, Config, clean_text, normalize_vocabulary,
+                  parse_hotkey, transcribe_options, trim_silence, MODELS)
+import updater
 
 BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CONFIG_PATH = os.path.join(BASE, "config.json")
@@ -305,12 +306,18 @@ class Dictation:
         self._capture_btn = None
         self.hotkey_var = tk.StringVar(value=cfg.hotkey)
         self.vocab_var = tk.StringVar(value=getattr(cfg, "custom_vocabulary", ""))
+        self.token_var = tk.StringVar(value=getattr(cfg, "github_token", ""))
+        self._update_info = None
+        self._update_btn = None
+        self._updating = False
         self.tray = None
         self.overlay = Overlay(root, self.theme)
         self._build_ui()
         self.overlay.show_ready(cfg.hotkey)  # visible proof it is running
         self._start_tray()
         threading.Thread(target=self._hotkey_listener, daemon=True).start()
+        threading.Thread(target=self._check_updates,
+                         kwargs={"silent": True}, daemon=True).start()
         log.info("started hotkey=%s model=%s", cfg.hotkey, cfg.model)
 
     # ---------- UI ----------
@@ -433,6 +440,34 @@ class Dictation:
                   relief="flat", bd=0, highlightbackground=t["edge"],
                   highlightthickness=1, padx=14, pady=5,
                   cursor="hand2").pack(side="left", padx=(10, 0))
+        # updates: version, check/install button, optional read-only token
+        # (repo is private, so GitHub needs the token to show releases)
+        upd = tk.Frame(r, bg=t["bg"]); upd.pack(fill="x", padx=28, pady=(16, 0))
+        tk.Label(upd, text=f"Version build-{APP_BUILD}", font=(SERIF, 12, "bold"),
+                 bg=t["bg"], fg=t["sub"]).pack(side="left")
+        self._update_btn = tk.Button(
+            upd, text="Check for updates", command=self._update_clicked,
+            font=(SERIF, 12, "bold"), bg=t["card"], fg=t["ink"],
+            activebackground=t["soft"], activeforeground=t["ink"],
+            relief="flat", bd=0, highlightbackground=t["edge"],
+            highlightthickness=1, padx=14, pady=5, cursor="hand2")
+        self._update_btn.pack(side="right")
+        tok = tk.Frame(r, bg=t["bg"]); tok.pack(fill="x", padx=28, pady=(8, 0))
+        tk.Entry(tok, textvariable=self.token_var, show="\u2022",
+                 font=(SANS, 10), bg=t["card"], fg=t["ink"],
+                 insertbackground=t["ink"], relief="flat", bd=0,
+                 highlightbackground=t["edge"], highlightthickness=1
+                 ).pack(side="left", fill="x", expand=True, ipady=5)
+        tk.Button(tok, text="Save token", command=self._token_saved,
+                  font=(SERIF, 11, "bold"), bg=t["card"], fg=t["ink"],
+                  activebackground=t["soft"], activeforeground=t["ink"],
+                  relief="flat", bd=0, highlightbackground=t["edge"],
+                  highlightthickness=1, padx=12, pady=4,
+                  cursor="hand2").pack(side="right", padx=(10, 0))
+        tk.Label(r, text="Update token: fine-grained GitHub token, AirScript repo only, "
+                         "Contents read-only. Stored only in config.json on this PC.",
+                 font=(SANS, 9), bg=t["bg"], fg=t["faint"], wraplength=400,
+                 justify="left", anchor="w").pack(fill="x", padx=28, pady=(4, 0))
         tk.Label(r, textvariable=self.status, wraplength=390,
                  font=(SANS, 10), bg=t["bg"], fg=t["sub"]).pack(pady=(16, 10), padx=28)
         r.protocol("WM_DELETE_WINDOW", self._hide)
@@ -573,6 +608,84 @@ class Dictation:
         if not quiet:
             self._set(f"Custom vocabulary saved ({len(terms)} terms)." if terms
                       else "Custom vocabulary cleared.")
+
+    # ---------- updates ----------
+    def _token_saved(self):
+        self.cfg.github_token = self.token_var.get().strip()
+        self.token_var.set(self.cfg.github_token)
+        self._save_cfg()
+        self._set("Update token saved." if self.cfg.github_token
+                  else "Update token cleared.")
+        if self.cfg.github_token:
+            threading.Thread(target=self._check_updates, daemon=True).start()
+
+    def _update_clicked(self):
+        if self._updating:
+            return
+        if self._update_info and self._update_info.get("newer"):
+            threading.Thread(target=self._install_update, daemon=True).start()
+        else:
+            threading.Thread(target=self._check_updates, daemon=True).start()
+
+    def _check_updates(self, silent=False):
+        token = getattr(self.cfg, "github_token", "") or os.environ.get(
+            "AIRSCRIPT_GITHUB_TOKEN", "")
+        try:
+            info = updater.check_latest(APP_BUILD, token)
+        except updater.UpdateError as e:
+            log.info("update check: %s", e)
+            if not silent:
+                self._set(str(e))
+            return
+        self._update_info = info
+        if info["newer"]:
+            self._set(f"Update available: build-{info['build']} "
+                      f"(you have build-{APP_BUILD}).")
+            self.root.after(0, self._refresh_update_btn)
+        elif not silent:
+            self._set(f"AirScript is up to date (build-{APP_BUILD}).")
+
+    def _refresh_update_btn(self):
+        if self._update_btn is not None and self._update_info:
+            try:
+                self._update_btn.configure(
+                    text=f"Download & install build-{self._update_info['build']}")
+            except tk.TclError:
+                pass
+
+    def _install_update(self):
+        import tempfile
+        info = self._update_info
+        if not info or self.recording or self.busy:
+            self._set("Finish dictating first, then update.")
+            return
+        self._updating = True
+        token = getattr(self.cfg, "github_token", "") or os.environ.get(
+            "AIRSCRIPT_GITHUB_TOKEN", "")
+        try:
+            self._save_cfg()  # config is preserved across the update
+            work = tempfile.mkdtemp(prefix="airscript-update-")
+            zip_path = os.path.join(work, updater.ASSET_NAME)
+            self._set(f"Downloading build-{info['build']}...")
+            updater.download_asset(
+                info, token, zip_path,
+                progress=lambda pct: self._set(
+                    f"Downloading build-{info['build']}... {pct}%"))
+            staging = updater.stage_zip(zip_path, os.path.join(work, "new"))
+            backup = updater.launch_installer(BASE, staging, APP_BUILD)
+            self._set(f"Installing build-{info['build']}; AirScript will "
+                      f"restart. Backup: {backup}")
+            log.info("update installer launched, backup=%s", backup)
+            self.root.after(800, self._quit)  # script waits for exit
+        except updater.UpdateError as e:
+            log.exception("update failed")
+            self._set(str(e))
+            self._updating = False
+        except Exception:
+            log.exception("update failed")
+            self._set("Update failed — see airscript.log. "
+                      "Manual unzip-replace still works.")
+            self._updating = False
 
     def _hide(self):
         if self.tray: self.root.withdraw()
@@ -754,14 +867,14 @@ def main():
         try: cfg.save(CONFIG_PATH)
         except Exception: log.exception("could not write default config")
     _register_bundled_fonts()
-    root = tk.Tk(); root.title("AirScript"); root.geometry("460x810")
+    root = tk.Tk(); root.title("AirScript"); root.geometry("460x940")
     try:
         from tkinter import font as tkfont
         if "Lora" not in tkfont.families(root):
             SERIF = "Georgia"
     except Exception:
         pass
-    root.minsize(440, 780)
+    root.minsize(440, 900)
     Dictation(root, cfg); root.mainloop()
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `restore_clipboard` | `true` | Put your old clipboard back after pasting |
 | `min_seconds` | `0.3` | Ignore taps shorter than this |
 | `custom_vocabulary` | `""` | Names/terms to prefer, comma separated (also editable in app) |
+| `github_token` | `""` | Optional read-only token for update check (see Updates) |
 
 Window has Cleanup / Restore / Dark-mode toggles, a model picker, a
 **Custom vocabulary** field (names/terms Whisper should prefer) and a
@@ -56,3 +57,20 @@ Cleanup + config/hotkey logic, pure stdlib, runs anywhere.
 - Not yet tested on Harshal's PC: mic, global hotkey, tray, paste need the Windows check.
 
 Font: Lora (SIL OFL 1.1, licence in `fonts/OFL.txt`), bundled subset in `fonts_data.py`, registered privately at startup — no install needed. Floating pill: solid 110x28 capsule, waveform only, bottom-centre.
+
+## Updates
+The window shows **Version build-N** and a **Check for updates** button
+(also checked silently on start). A newer GitHub release turns it into
+**Download & install**: the zip downloads, AirScript quits, a script backs
+up the current folder to `<folder>.backup-buildN`, copies the new build
+over, restores your `config.json` (hotkey/theme/vocabulary/token) and log,
+then restarts AirScript.
+
+**Private-repo limit:** the GitHub repo is private, so without a token
+GitHub returns 404 and the check cannot see releases. Create a
+fine-grained personal access token (GitHub → Settings → Developer
+settings → Fine-grained tokens) limited to the **AirScript repository
+only** with **Contents: Read-only**, paste it in the app's token field and
+Save token. It is stored only in `config.json` on your PC, never in the
+repo. If the repo is ever made public, no token is needed. Manual
+unzip-and-replace always still works.
