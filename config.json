@@ -3,6 +3,7 @@
   "model": "small",
   "language": "en",
   "cleanup": true,
+  "symbol_commands": true,
   "restore_clipboard": true,
   "sample_rate": 16000,
   "min_seconds": 0.3,

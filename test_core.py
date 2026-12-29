@@ -1,7 +1,8 @@
 import json, os, tempfile, unittest, zipfile
 import updater
 from core import APP_BUILD
-from core import (Config, clean_text, normalize_vocabulary, parse_hotkey,
+from core import (Config, apply_symbol_commands, clean_text,
+                  normalize_vocabulary, parse_hotkey,
                   transcribe_options, trim_silence, vocabulary_prompt)
 
 class TestClean(unittest.TestCase):
@@ -89,7 +90,7 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(updater.parse_build_number("build-7"), 7)
         self.assertIsNone(updater.parse_build_number("v1.0"))
         self.assertIsNone(updater.parse_build_number(None))
-        self.assertGreaterEqual(APP_BUILD, 9)
+        self.assertGreaterEqual(APP_BUILD, 10)
     def test_select_asset(self):
         rel = {"assets": [{"name": "other.zip"}, {"name": updater.ASSET_NAME, "url": "u"}]}
         self.assertEqual(updater.select_asset(rel)["url"], "u")
@@ -131,6 +132,34 @@ class TestUpdater(unittest.TestCase):
             with open(p, "w", encoding="utf-8") as f:
                 f.write('{"hotkey": "ctrl+alt", "github_token": "abc"}')
             self.assertEqual(Config.load(p).hotkey, "ctrl+alt")
+
+
+
+class TestSymbolCommands(unittest.TestCase):
+    def test_at_and_hash_attach(self):
+        self.assertEqual(apply_symbol_commands("message at sign Sharad please"),
+                         "message @Sharad please")
+        self.assertEqual(apply_symbol_commands("hash tag release notes"),
+                         "#release notes")
+        self.assertEqual(apply_symbol_commands("at the rate Sharad"), "@Sharad")
+    def test_line_breaks(self):
+        self.assertEqual(apply_symbol_commands("hello new line world", capitalize=True),
+                         "Hello\nWorld")
+        self.assertEqual(apply_symbol_commands("one new paragraph two", capitalize=True),
+                         "One\n\nTwo")
+    def test_punctuation_no_doubling(self):
+        self.assertEqual(apply_symbol_commands("done full stop."), "done.")
+        self.assertEqual(apply_symbol_commands("ready question mark"), "ready?")
+        self.assertEqual(apply_symbol_commands("hello comma world"), "hello, world")
+    def test_ordinary_words_untouched(self):
+        self.assertEqual(apply_symbol_commands("meet at home hash browns"),
+                         "meet at home hash browns")
+    def test_config_toggle_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "config.json")
+            Config(symbol_commands=False).save(p)
+            self.assertFalse(Config.load(p).symbol_commands)
+            self.assertTrue(Config().symbol_commands)
 
 if __name__ == "__main__":
     unittest.main()

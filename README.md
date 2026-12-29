@@ -25,11 +25,12 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `model` | `small` | `tiny`/`base` faster+weaker, `medium`/`large-v3` slower+better |
 | `language` | `en` | Whisper language code; `""` = auto-detect |
 | `cleanup` | `true` | Remove um/uh, fix capitals/punctuation (local rules) |
+| `symbol_commands` | `true` | Spoken symbols: at sign → @, hash tag → #, new line/paragraph, full stop, question mark, comma, colon, slash, underscore, brackets, dollar/rupee/percent/plus signs |
 | `restore_clipboard` | `true` | Put your old clipboard back after pasting |
 | `min_seconds` | `0.3` | Ignore taps shorter than this |
 | `custom_vocabulary` | `""` | Names/terms to prefer, comma separated (also editable in app) |
 
-Window has Cleanup / Restore / Dark-mode toggles, a model picker, a
+Window has Cleanup / Symbol commands / Restore / Dark-mode toggles, a model picker, a
 **Custom vocabulary** field (names/terms Whisper should prefer) and a
 hotkey picker (preset dropdown or **Press keys…** capture) -- all applied
 live and saved to config, no restart needed. Leading/trailing silence is
@@ -70,3 +71,5 @@ unzip-and-replace always still works.
 
 
 Build 9: fixed auto-update install loop (force-copy with capped robocopy retries, kill leftover AirScript processes at the install path, verify installed exe hash against the staged exe, log to %TEMP%\airscript-update.log, hard-exit before install so exe/DLLs unlock). Note: build-7/8 installs have the old installer, so updating TO build-9 may need one manual unzip-replace; build-9 onward auto-updates with the fixed installer.
+
+Build 10: symbol voice commands (at sign, hash tag, new line, new paragraph, full stop, question mark, comma and more) with an in-app toggle, on by default. First feature delivered as an auto-update test from build-9.

@@ -5,7 +5,8 @@ Config: config.json beside this file. Log: airscript.log beside this file.
 import json, logging, math, os, queue, sys, threading, time, tkinter as tk
 from tkinter import ttk
 
-from core import (APP_BUILD, Config, clean_text, normalize_vocabulary,
+from core import (APP_BUILD, Config, apply_symbol_commands, clean_text,
+                  normalize_vocabulary,
                   parse_hotkey, transcribe_options, trim_silence, MODELS)
 import updater
 
@@ -291,6 +292,7 @@ class Dictation:
         self.root, self.cfg = root, cfg
         self.mods, self.trigger = parse_hotkey(cfg.hotkey)
         self.cleanup = tk.BooleanVar(value=cfg.cleanup)
+        self.symbol_commands = tk.BooleanVar(value=getattr(cfg, 'symbol_commands', True))
         self.restore = tk.BooleanVar(value=cfg.restore_clipboard)
         self.model_var = tk.StringVar(value=cfg.model)
         self.theme = _load_theme()
@@ -393,6 +395,9 @@ class Dictation:
         card.pack(fill="x", padx=28, pady=(0, 14))
         self._toggle_row(card, "Cleanup", "Remove um / uh, fix punctuation",
                          self.cleanup)
+        tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
+        self._toggle_row(card, "Symbol commands",
+                         "Say at sign, hash tag, new line, full stop", self.symbol_commands)
         tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
         self._toggle_row(card, "Restore clipboard",
                          "Put your old clipboard back after paste", self.restore)
@@ -561,7 +566,9 @@ class Dictation:
         log.info("theme=%s", self.theme)
 
     def _save_cfg(self):
-        self.cfg.cleanup, self.cfg.restore_clipboard = self.cleanup.get(), self.restore.get()
+        self.cfg.cleanup = self.cleanup.get()
+        self.cfg.symbol_commands = self.symbol_commands.get()
+        self.cfg.restore_clipboard = self.restore.get()
         try:
             self.cfg.save(CONFIG_PATH)
             # theme lives in config.json too (core Config ignores unknown keys)
@@ -815,6 +822,8 @@ class Dictation:
             segments, _ = model.transcribe(audio, **options)
             text = " ".join(s.text.strip() for s in segments).strip()
             if self.cleanup.get(): text = clean_text(text)
+            if self.symbol_commands.get():
+                text = apply_symbol_commands(text, capitalize=self.cleanup.get())
             if not text:
                 self._set("Heard nothing, try again."); return
             self._paste(text)
@@ -832,7 +841,7 @@ class Dictation:
         if self.restore.get():
             try: old = pyperclip.paste()
             except Exception: old = None
-        pyperclip.copy(text + " ")
+        pyperclip.copy(text if text[-1:] in " \n\t@#(" else text + " ")
         time.sleep(0.05)
         keyboard.send("ctrl+v")
         if old is not None:
@@ -849,14 +858,14 @@ def main():
         try: cfg.save(CONFIG_PATH)
         except Exception: log.exception("could not write default config")
     _register_bundled_fonts()
-    root = tk.Tk(); root.title("AirScript"); root.geometry("460x870")
+    root = tk.Tk(); root.title("AirScript"); root.geometry("460x940")
     try:
         from tkinter import font as tkfont
         if "Lora" not in tkfont.families(root):
             SERIF = "Georgia"
     except Exception:
         pass
-    root.minsize(440, 830)
+    root.minsize(440, 900)
     Dictation(root, cfg); root.mainloop()
 
 if __name__ == "__main__":

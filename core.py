@@ -5,7 +5,7 @@ from dataclasses import dataclass, asdict
 MODELS = ("tiny", "base", "small", "medium", "large-v3")
 # Release build number: GitHub tag is build-<n>; bump before each push
 # so the shipped exe knows its own version for the update check.
-APP_BUILD = 9
+APP_BUILD = 10
 MODIFIERS = {"ctrl", "alt", "shift", "win"}
 # keys allowed as the non-modifier part of a hotkey
 NAMED_KEYS = {"space", "tab", "caps lock", "f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"}
@@ -34,6 +34,7 @@ class Config:
     model: str = "small"
     language: str = "en"
     cleanup: bool = True
+    symbol_commands: bool = True
     restore_clipboard: bool = True
     sample_rate: int = 16000
     min_seconds: float = 0.3
@@ -43,8 +44,9 @@ class Config:
         parse_hotkey(self.hotkey)
         if self.model not in MODELS:
             raise ValueError(f"model must be one of {MODELS}, got {self.model!r}")
-        if not isinstance(self.cleanup, bool) or not isinstance(self.restore_clipboard, bool):
-            raise ValueError("cleanup / restore_clipboard must be true or false")
+        if not all(isinstance(v, bool) for v in
+                   (self.cleanup, self.symbol_commands, self.restore_clipboard)):
+            raise ValueError("cleanup / symbol_commands / restore_clipboard must be true or false")
         if self.sample_rate not in (8000, 16000, 32000, 48000):
             raise ValueError("sample_rate must be 8000/16000/32000/48000")
         if not (0 < float(self.min_seconds) <= 5):
@@ -91,6 +93,80 @@ def clean_text(text):
             t += "."
     return t
 
+
+# Spoken phrase -> replacement. Longest phrases first in the regex below.
+# Prefix symbols (@/#) attach to the following word; punctuation attaches
+# to the preceding word; line breaks have no surrounding spaces.
+_SYMBOL_COMMANDS = (
+    ("new paragraph", "\n\n"),
+    ("at the rate", "@"),
+    ("at sign", "@"),
+    ("at symbol", "@"),
+    ("hash tag", "#"),
+    ("hashtag", "#"),
+    ("hash sign", "#"),
+    ("hash symbol", "#"),
+    ("new line", "\n"),
+    ("full stop", "."),
+    ("question mark", "?"),
+    ("exclamation mark", "!"),
+    ("exclamation point", "!"),
+    ("open parenthesis", "("),
+    ("close parenthesis", ")"),
+    ("open bracket", "("),
+    ("close bracket", ")"),
+    ("open quote", '"'),
+    ("close quote", '"'),
+    ("dollar sign", "$"),
+    ("rupee sign", "\u20b9"),
+    ("percent sign", "%"),
+    ("plus sign", "+"),
+    ("equals sign", "="),
+    ("underscore", "_"),
+    ("backslash", "\\"),
+    ("ampersand", "&"),
+    ("asterisk", "*"),
+    ("semicolon", ";"),
+    ("hyphen", "-"),
+    ("slash", "/"),
+    ("colon", ":"),
+    ("comma", ","),
+    ("period", "."),
+)
+_SYMBOL_RE = re.compile(
+    r"\b(" + "|".join(re.escape(p) for p, _ in _SYMBOL_COMMANDS) + r")\b[,.!?]?",
+    re.I)
+_SYMBOL_MAP = dict(_SYMBOL_COMMANDS)
+
+def apply_symbol_commands(text, capitalize=False):
+    """Replace spoken symbol/formatting commands with the actual marks.
+
+    Examples: 'at sign Sharad' -> '@Sharad', 'hash tag release' ->
+    '#release', 'hello new line world' -> 'hello\\nworld',
+    'done full stop' -> 'done.'. A punctuation mark Whisper already
+    added after the command phrase is consumed, so 'full stop.' does
+    not become '..'. Ordinary words are untouched: only the explicit
+    command phrases above match (bare 'at'/'hash' never do)."""
+    if not text:
+        return text or ""
+    t = _SYMBOL_RE.sub(lambda m: _SYMBOL_MAP[m.group(1).lower()], text)
+    # Attach prefix symbols to the following word: '@ Sharad' -> '@Sharad'.
+    t = re.sub(r"([@#$₹+])\s+(?=\w)", r"\1", t)
+    t = re.sub(r"(\()\s+", r"\1", t)
+    # Joiners sit tight between words: 'file underscore name' -> file_name.
+    t = re.sub(r"(?<=\w)\s+([/_\\-])\s+(?=\w)", r"\1", t)
+    # Punctuation attaches to the preceding word; one space after it.
+    t = re.sub(r"\s+([,.!?;:%\)])", r"\1", t)
+    t = re.sub(r"([,.!?;:])(?=\w)", r"\1 ", t)
+    # No spaces around line breaks; collapse other runs of spaces.
+    t = re.sub(r"[ \t]+\n", "\n", t)
+    t = re.sub(r"\n[ \t]+", "\n", t)
+    t = re.sub(r"[ \t]{2,}", " ", t)
+    t = t.strip()
+    if capitalize and t:
+        t = re.sub(r"(^|[.!?]\s+|\n+)([a-z])",
+                   lambda m: m.group(1) + m.group(2).upper(), t)
+    return t
 
 def normalize_vocabulary(value):
     """Comma/semicolon/newline separated names -> clean, de-duplicated list.
