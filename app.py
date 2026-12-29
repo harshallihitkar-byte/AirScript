@@ -79,6 +79,76 @@ def _load_theme():
     except Exception:
         return "light"
 
+def _hex_rgb(value):
+    value = value.lstrip("#")
+    return tuple(int(value[i:i+2], 16) for i in (0, 2, 4))
+
+def _logo_image(theme="dark", size=256):
+    """The Home mic medallion as an image (window / tray / exe icon).
+
+    Same drawing as the Home tab logo, in the theme's colours:
+    soft disc, accent ring, filled mic capsule, arc, stem and base.
+    Rendered at 4x and downscaled so small title-bar sizes stay smooth.
+    """
+    from PIL import Image, ImageDraw
+    t = THEMES[theme if theme in THEMES else "dark"]
+    ss = 4
+    img = Image.new("RGBA", (size * ss, size * ss), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    k = size * ss / 100.0  # Home logo canvas is 100x100
+    def box(x0, y0, x1, y1):
+        return [x0 * k, y0 * k, x1 * k, y1 * k]
+    soft = _hex_rgb(t["soft"]) + (255,)
+    accent = _hex_rgb(t["accent"]) + (255,)
+    d.ellipse(box(1, 1, 99, 99), fill=soft, outline=accent,
+              width=max(1, round(1.5 * k)))
+    d.rounded_rectangle(box(40, 20, 60, 56), radius=10 * k, fill=accent)
+    d.arc(box(29, 34, 71, 76), start=0, end=180, fill=accent,
+          width=max(1, round(4 * k)))
+    d.line(box(50, 76, 50, 88), fill=accent, width=max(1, round(4 * k)))
+    d.line(box(36, 88, 64, 88), fill=accent, width=max(1, round(4 * k)))
+    return img.resize((size, size), Image.LANCZOS)
+
+def _apply_titlebar_theme(root, theme):
+    """Match the Windows title bar to the app theme (dark in Dark mode).
+
+    Tk has no title-bar colour API, so use DWM: immersive dark mode
+    (attribute 20, 19 on older Windows 10) plus, on Windows 11, the
+    caption / caption-text / border colours (35 / 36 / 34) set to the
+    theme background / ink / edge. No-op off Windows; never fatal.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        root.update_idletasks()
+        user32 = ctypes.windll.user32
+        # Tk's winfo_id is the client window; its parent is the frame
+        # that owns the title bar.
+        hwnd = user32.GetParent(root.winfo_id()) or root.winfo_id()
+        dwm = ctypes.windll.dwmapi
+        t = THEMES[theme if theme in THEMES else "light"]
+        def set_attr(attr, value):
+            v = ctypes.c_int(value)
+            return dwm.DwmSetWindowAttribute(
+                wintypes.HWND(hwnd), ctypes.c_uint(attr),
+                ctypes.byref(v), ctypes.sizeof(v))
+        dark = 1 if theme == "dark" else 0
+        if set_attr(20, dark) != 0:      # DWMWA_USE_IMMERSIVE_DARK_MODE
+            set_attr(19, dark)           # pre-20H1 Windows 10
+        def colorref(hex_value):         # COLORREF is 0x00BBGGRR
+            r, g, b = _hex_rgb(hex_value)
+            return (b << 16) | (g << 8) | r
+        set_attr(35, colorref(t["bg"]))    # caption colour (Win 11)
+        set_attr(36, colorref(t["ink"]))   # caption text colour
+        set_attr(34, colorref(t["edge"]))  # border colour
+        # Force the frame to repaint with the new colours now.
+        user32.SetWindowPos(hwnd, None, 0, 0, 0, 0,
+                            0x0001 | 0x0002 | 0x0004 | 0x0020)
+    except Exception:
+        log.exception("title bar theme failed")
+
 # keyboard lib reports e.g. "left ctrl" / "right alt"; fold to plain names
 _KEY_ALIASES = {
     "left ctrl": "ctrl", "right ctrl": "ctrl", "control": "ctrl",
@@ -328,6 +398,7 @@ class Dictation:
         self._model_bar = None        # download progress bar
         self._downloading_model = None
         self.tray = None
+        self._window_icon = None  # keep PhotoImage alive
         self.overlay = Overlay(root, self.theme)
         self._build_ui()
         self.overlay.show_ready(cfg.hotkey)  # visible proof it is running
@@ -498,6 +569,32 @@ class Dictation:
         else:
             self._build_home(content, t)
         r.protocol("WM_DELETE_WINDOW", self._hide)
+        self._apply_window_chrome()
+
+    def _apply_window_chrome(self):
+        """Title bar + window icon follow the theme.
+
+        Window icon (title bar top-left, taskbar, Alt-Tab) is the same
+        mic medallion as the Home tab, recoloured per theme; the
+        Windows title bar itself goes dark in Dark mode instead of
+        staying white. Called on every UI rebuild (start, tab and
+        theme switch), so it can never drift from the theme.
+        """
+        try:
+            from PIL import ImageTk
+            self._window_icon = ImageTk.PhotoImage(
+                _logo_image(self.theme, 256))
+            self.root.iconphoto(True, self._window_icon)
+        except Exception:
+            log.exception("window icon failed")
+        _apply_titlebar_theme(self.root, self.theme)
+        # DWM can ignore the change if the frame is not mapped yet
+        # (first build); re-apply once Tk is idle / window is shown.
+        try:
+            self.root.after_idle(
+                lambda: _apply_titlebar_theme(self.root, self.theme))
+        except Exception:
+            pass
 
     def _build_home(self, r, t):
         """Home: dictation + Custom Vocabulary quick-add card.
@@ -1123,15 +1220,8 @@ class Dictation:
         self.root.destroy()
 
     def _tray_image(self):
-        from PIL import Image, ImageDraw
-        t = self.t
-        img = Image.new("RGB", (64, 64), t["tray_bg"])
-        d = ImageDraw.Draw(img)
-        d.ellipse((8, 8, 56, 56), fill=t["tray_soft"], outline=t["tray_accent"], width=2)
-        d.rounded_rectangle((27, 16, 37, 38), radius=5, fill=t["tray_accent"])
-        d.arc((21, 26, 43, 48), start=0, end=180, fill=t["tray_accent"], width=3)
-        d.line((32, 48, 32, 53), fill=t["tray_accent"], width=3)
-        return img
+        # Same mic medallion as Home / the window icon, themed.
+        return _logo_image(self.theme, 64)
 
     def _start_tray(self):
         try:

@@ -19,6 +19,36 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
+
+# Exe file icon: the same mic medallion as the Home tab / window icon
+# (dark-theme colours, readable on light and dark taskbars), generated
+# here so no binary .ico has to live in the repo. The running window
+# recolours its icon per theme in app.py (_logo_image).
+_icon = None
+try:
+    from PIL import Image, ImageDraw
+    _ss, _size = 4, 256
+    _img = Image.new("RGBA", (_size * _ss, _size * _ss), (0, 0, 0, 0))
+    _d = ImageDraw.Draw(_img)
+    _k = _size * _ss / 100.0
+    def _box(x0, y0, x1, y1):
+        return [x0 * _k, y0 * _k, x1 * _k, y1 * _k]
+    _soft, _accent = (22, 50, 79, 255), (56, 189, 248, 255)
+    _d.ellipse(_box(1, 1, 99, 99), fill=_soft, outline=_accent,
+               width=max(1, round(1.5 * _k)))
+    _d.rounded_rectangle(_box(40, 20, 60, 56), radius=10 * _k, fill=_accent)
+    _d.arc(_box(29, 34, 71, 76), start=0, end=180, fill=_accent,
+           width=max(1, round(4 * _k)))
+    _d.line(_box(50, 76, 50, 88), fill=_accent, width=max(1, round(4 * _k)))
+    _d.line(_box(36, 88, 64, 88), fill=_accent, width=max(1, round(4 * _k)))
+    _img = _img.resize((_size, _size), Image.LANCZOS)
+    _img.save("airscript.ico", format="ICO",
+              sizes=[(16, 16), (24, 24), (32, 32), (48, 48),
+                     (64, 64), (128, 128), (256, 256)])
+    _icon = "airscript.ico"
+except Exception:
+    _icon = None  # never fail the build over the icon
+
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="AirScript",
-          console=False, icon=None)
+          console=False, icon=_icon)
 coll = COLLECT(exe, a.binaries, a.datas, name="AirScript")

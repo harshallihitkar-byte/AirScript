@@ -142,3 +142,11 @@ field). Updater no longer creates backup folders -- all versions are
 on GitHub -- config/log are preserved by excluding them from the
 install copy, and leftover .backup-buildN folders from older
 installers are cleaned up automatically on startup/install.
+
+Version 2026.03 (internal build 23): the Windows title bar now
+matches the theme -- dark (Dark Glass Blue) in Dark mode instead of
+staying white, ivory in Light mode, via DWM caption colours -- and
+the window icon (title bar top-left, taskbar, Alt-Tab, tray) is the
+same mic medallion as the Home tab, recoloured per theme. The exe
+file icon is generated from the same medallion at build time in
+AirScript.spec.
