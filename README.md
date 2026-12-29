@@ -103,3 +103,12 @@ Commands / Restore Clipboard toggles in a card, then Model (fixed-width
 dropdown, Download Model + progress) and Custom Vocabulary. LIGHT/DARK
 serif toggle stays top right on both tabs; dictating with a model that
 is not downloaded opens Settings at the Download Model button.
+
+Build 19: UI rebuilt at the exact coordinates of the approved
+settings-tab preview (fixed 710x760 window, so alignment cannot drift
+on resize) -- same spacing, rounded shapes, Lora SemiBold headings and
+Segoe UI Semibold labels in both White/Gold and Dark Glass Blue.
+LIGHT/DARK words are measured and right-aligned (no clipping/overlap),
+underline matches the selected word. Model picker matches the preview
+(full-width field, square arrow segment, small triangle) with a styled
+option list; selecting still never downloads.
