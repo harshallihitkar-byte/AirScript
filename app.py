@@ -619,14 +619,16 @@ class Dictation:
             pass
 
     def _build_home(self, r, t):
-        """Home (home-settings-v2 preview): dictation + Custom
+        """Home (home-settings-v2 preview, content shifted down
+        10px for balanced spacing below the top divider):
+        dictation + Custom
         Vocabulary quick-add card lower down, with clear breathing
         room around the green-dot Ready status. No Version / Check
         for Updates footer here -- that lives only in Settings.
         Saved vocabulary words are NOT listed here."""
         cx = self.WIN_W // 2
-        # Mic medallion: centre (355, 170), radius 56 (preview).
-        logo = self._canvas(r, cx - 56, 114, 112, 112)
+        # Mic medallion: centre (355, 180), radius 56 (preview).
+        logo = self._canvas(r, cx - 56, 124, 112, 112)
         logo.create_oval(1, 1, 111, 111, fill=t["soft"],
                          outline=t["accent"], width=1)
         self._rounded(logo, 44, 22, 68, 62, 12, fill=t["accent"],
@@ -635,12 +637,12 @@ class Dictation:
                         style="arc", outline=t["accent"], width=4)
         logo.create_line(56, 86, 56, 100, fill=t["accent"], width=4)
         logo.create_line(41, 100, 71, 100, fill=t["accent"], width=4)
-        self._label(r, cx, 240, "AirScript", (SERIF, 36, "bold"),
+        self._label(r, cx, 250, "AirScript", (SERIF, 36, "bold"),
                     t["ink"], anchor="n")
-        self._label(r, cx, 306, "Offline dictation \u2014 hold, speak, release",
+        self._label(r, cx, 316, "Offline dictation \u2014 hold, speak, release",
                     (SANS, 13), t["sub"], anchor="n")
-        # Hotkey chips row at y=344..390 ([Ctrl] + [Win] hold to talk).
-        chips = self._canvas(r, 0, 344, self.WIN_W, 46)
+        # Hotkey chips row at y=354..400 ([Ctrl] + [Win] hold to talk).
+        chips = self._canvas(r, 0, 354, self.WIN_W, 46)
         parts = [p.strip() for p in self.cfg.hotkey.split("+") if p.strip()]
         f = tkfont.Font(font=(SANS_MED, 13))
         widths = [max(74, f.measure(p.title()) + 34) for p in parts]
@@ -660,16 +662,16 @@ class Dictation:
             x += w + 30
         chips.create_text(x - 30 + 14, 23, text="hold to talk",
                           font=(SANS, 12), fill=t["sub"], anchor="w")
-        # Record Shortcut: rounded outline button, 220x48 at y=408.
+        # Record Shortcut: rounded outline button, 220x48 at y=418.
         self._capture_btn, self._capture_text = self._rounded_button(
-            r, cx - 110, 408, 220, 48, 12,
+            r, cx - 110, 418, 220, 48, 12,
             "Press Keys Now\u2026" if self._capturing else "Record Shortcut",
             (SANS_MED, 13), t["bg"], t["accent"], t["accent_dark"],
             self._start_capture)
-        # Status: green dot + message, centred as one group at y=492,
-        # with clear space above (Record ends 456) and below (card 528).
+        # Status: green dot + message, centred as one group at y=502,
+        # with clear space above (Record ends 466) and below (card 538).
         srow = tk.Frame(r, bg=t["bg"], bd=0)
-        srow.place(x=cx, y=492, anchor="center")
+        srow.place(x=cx, y=502, anchor="center")
         dot = tk.Canvas(srow, width=12, height=12, bg=t["bg"],
                         highlightthickness=0, bd=0)
         dot.create_oval(1, 1, 11, 11, fill="#5aa05a", outline="")
@@ -677,21 +679,21 @@ class Dictation:
         tk.Label(srow, textvariable=self.status, wraplength=520,
                  font=(SANS, 12), bg=t["bg"], fg=t["sub"], bd=0,
                  padx=0, pady=0).pack(side="left")
-        # Custom Vocabulary card (48..662 x 528..712, preview size,
+        # Custom Vocabulary card (48..662 x 538..722, preview size,
         # moved down): title, hint, input + Add, confirmation line.
         # No saved-word list.
-        card = self._canvas(r, 48, 528, 614, 184)
+        card = self._canvas(r, 48, 538, 614, 184)
         self._rounded(card, 1, 1, 613, 183, 16, fill=t["card"],
                       outline=t["edge"], width=1)
         # Headings centred on the window's central line (vocab-centred
         # preview), like the rest of Home.
-        self._label(r, cx, 546, "Custom Vocabulary",
+        self._label(r, cx, 556, "Custom Vocabulary",
                     (SERIF, 16, "bold"), t["ink"], anchor="n",
                     bg=t["card"])
-        self._label(r, cx, 576,
+        self._label(r, cx, 586,
                     "Names and terms AirScript should recognise",
                     (SANS, 11), t["sub"], anchor="n", bg=t["card"])
-        entry_bg = self._canvas(r, 76, 610, 458, 44)
+        entry_bg = self._canvas(r, 76, 620, 458, 44)
         entry_bg.configure(bg=t["card"])
         self._rounded(entry_bg, 1, 1, 457, 43, 10, fill=t["bg"],
                       outline=t["edge"], width=1)
@@ -700,7 +702,7 @@ class Dictation:
                          font=(SANS, 12), bg=t["bg"], fg=t["ink"],
                          insertbackground=t["ink"], relief="flat", bd=0,
                          highlightthickness=0)
-        entry.place(x=94, y=620, width=422, height=24)
+        entry.place(x=94, y=630, width=422, height=24)
         if not self.home_vocab_var.get():
             self.home_vocab_var.set(placeholder)
             entry.configure(fg=t["faint"])
@@ -715,14 +717,14 @@ class Dictation:
         entry.bind("<FocusIn>", _vocab_focus_in)
         entry.bind("<FocusOut>", _vocab_focus_out)
         entry.bind("<Return>", lambda e: self._home_vocab_add())
-        self._rounded_button(r, 550, 610, 84, 44, 10, "Add",
+        self._rounded_button(r, 550, 620, 84, 44, 10, "Add",
                              (SANS_MED, 12), t["accent"], t["accent"],
                              "#ffffff", self._home_vocab_add)
         self._vocab_feedback_label = tk.Label(
             r, textvariable=self.vocab_feedback, font=(SANS_MED, 11),
             bg=t["card"], fg="#4c8a4c" if self._vocab_feedback_ok
             else t["accent_dark"], bd=0, padx=0, pady=0)
-        self._vocab_feedback_label.place(x=cx, y=669, anchor="n")
+        self._vocab_feedback_label.place(x=cx, y=679, anchor="n")
         # No footer on Home: Version + updates are in Settings only.
 
     def _build_updates_section(self, r, t):

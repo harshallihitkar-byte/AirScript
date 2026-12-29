@@ -185,3 +185,8 @@ gaps: centred heading/subtitle, evenly spaced toggle rows in the
 card, Model heading/picker/downloaded note, and the Version /
 update status / Check for Updates stack, with balanced top and
 bottom margins. Toggle rows stay left-text / right-toggle.
+
+Version 2026.09 (internal build 29): Home spacing -- the whole
+Home content block (medallion, title, hotkey chips, Record
+Shortcut, Ready status and Custom Vocabulary card) sits 10px
+lower, for balanced spacing below the top divider.
