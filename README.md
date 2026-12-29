@@ -112,3 +112,10 @@ LIGHT/DARK words are measured and right-aligned (no clipping/overlap),
 underline matches the selected word. Model picker matches the preview
 (full-width field, square arrow segment, small triangle) with a styled
 option list; selecting still never downloads.
+
+Build 20: window can be resized and maximised. The 710x760 design
+stays fixed and centred, with plain theme background filling the
+extra space -- nothing stretches, so the sample alignment is kept
+at any window size (minimum size is the design size). Tab/theme
+switches no longer snap the window back, and the model option list
+anchors to the picker wherever the centred design sits.

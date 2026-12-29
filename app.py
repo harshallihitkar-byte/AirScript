@@ -313,6 +313,7 @@ class Dictation:
         self._capture_btn = self._capture_text = None
         self._model_picker = self._model_picker_text = None
         self._model_popup = None
+        self._content = None  # centred fixed-size design block
         self.vocab_var = tk.StringVar(value=getattr(cfg, "custom_vocabulary", ""))
         self._update_info = None
         self._update_btn = None
@@ -333,8 +334,11 @@ class Dictation:
 
     # ---------- UI ----------
     # Layout is placed at the exact coordinates of the approved
-    # settings-tab.png preview (710x760 window), so alignment,
+    # settings-tab.png preview (710x760 design), so alignment,
     # spacing and proportions match the sample in both themes.
+    # The window itself may be resized/maximised: the fixed-size
+    # design block stays centred and the extra space around it is
+    # plain theme background -- nothing stretches or moves.
     WIN_W, WIN_H = 710, 760
 
     @staticmethod
@@ -422,9 +426,21 @@ class Dictation:
         self._model_picker = self._model_picker_text = None
         t = self.t
         r.configure(bg=t["bg"])
-        r.geometry(f"{self.WIN_W}x{self.WIN_H}")
+        # Fixed 710x760 design block, centred in whatever size the
+        # window currently is. Deliberately no r.geometry() here:
+        # rebuilding (tab/theme switch) must never snap a resized or
+        # maximised window back to the design size.
+        content = tk.Frame(r, width=self.WIN_W, height=self.WIN_H,
+                           bg=t["bg"], bd=0, highlightthickness=0)
+        content.place(relx=0.5, rely=0.5, anchor="center",
+                      width=self.WIN_W, height=self.WIN_H)
+        self._content = content
+        # A resize/move would leave the model popup floating away
+        # from its picker, so close it when the window changes.
+        r.bind("<Configure>", lambda e: self._close_model_popup()
+               if e.widget is r else None)
         # ---- Top bar (preview: tabs left, LIGHT/DARK right) ----
-        top = self._canvas(r, 0, 0, self.WIN_W, 92)
+        top = self._canvas(content, 0, 0, self.WIN_W, 92)
         self._rounded(top, 28, 24, 248, 68, 22, fill=t["card"],
                       outline=t["edge"], width=1)
         ax0 = 32 if self.tab == "home" else 138
@@ -470,9 +486,9 @@ class Dictation:
                         bordercolor=t["edge"], lightcolor=t["accent"],
                         darkcolor=t["accent"], thickness=14)
         if self.tab == "settings":
-            self._build_settings(r, t)
+            self._build_settings(content, t)
         else:
-            self._build_home(r, t)
+            self._build_home(content, t)
         r.protocol("WM_DELETE_WINDOW", self._hide)
 
     def _build_home(self, r, t):
@@ -615,8 +631,18 @@ class Dictation:
         popup.configure(bg=t["card"], highlightbackground=t["edge"],
                         highlightthickness=1)
         row_h = 44
-        popup.geometry(f"614x{row_h * len(MODELS)}+"
-                       f"{r.winfo_rootx() + 48}+{r.winfo_rooty() + 548}")
+        popup_h = row_h * len(MODELS)
+        # Anchor to the picker itself (the design block is centred,
+        # so its offset grows when the window is resized/maximised);
+        # flip above the picker if there is no room below on screen.
+        picker = self._model_picker
+        if picker is not None:
+            px, py = picker.winfo_rootx(), picker.winfo_rooty() + 52
+            if py + popup_h > r.winfo_screenheight():
+                py = picker.winfo_rooty() - popup_h
+        else:
+            px, py = r.winfo_rootx() + 48, r.winfo_rooty() + 548
+        popup.geometry(f"614x{popup_h}+{px}+{py}")
         for i, model in enumerate(MODELS):
             label = MODEL_LABELS[model]
             selected = label == self.model_var.get()
@@ -1176,8 +1202,10 @@ def main():
             SERIF = "Georgia"
     except Exception:
         pass
-    root.minsize(710, 760); root.maxsize(710, 760)
-    root.resizable(False, False)
+    # Resizable/maximisable, but never smaller than the 710x760
+    # design block (which stays centred; extra space is background).
+    root.minsize(710, 760)
+    root.resizable(True, True)
     Dictation(root, cfg); root.mainloop()
 
 if __name__ == "__main__":
