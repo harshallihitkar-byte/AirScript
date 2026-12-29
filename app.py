@@ -56,12 +56,11 @@ def _norm_key(name):
 
 
 class Overlay:
-    """Always-on-top floating pill, bottom-centre. White/gold: shows Ready
-    on start, pulsing gold dot + waveform + timer + Listening... while the
-    hotkey is held, Transcribing... while Whisper runs, then hides.
+    """Always-on-top floating pill, bottom-centre: small 132x34,
+    waveform only (no text/time), both themes.
     All methods are safe to call from worker threads (marshalled to Tk)."""
 
-    W, H = 400, 64
+    W, H = 132, 34
     _TRANSPARENT = "#010101"  # keyed out via -transparentcolor on Windows
 
     def __init__(self, root, theme="light"):
@@ -91,20 +90,10 @@ class Overlay:
         self._draw_pill()
         self._started = None
         cy = self.H // 2
-        self.ring = self.canvas.create_oval(18, cy - 16, 50, cy + 16,
-                                            outline=self.t["pill_edge"], width=1)
-        self.dot = self.canvas.create_oval(0, 0, 0, 0, fill=self.t["accent"], outline="")
-        self.label = self.canvas.create_text(
-            62, cy, anchor="w", fill=self.t["pill_text"],
-            font=(SERIF, 14, "bold"), text="")
-        # gold waveform bars + elapsed timer, Listening only (preview B)
-        self.bars = [self.canvas.create_line(232 + i * 9, cy, 232 + i * 9, cy,
-                                             fill=self.t["accent"], width=3, capstyle="round",
-                                             state="hidden")
-                     for i in range(12)]
-        self.timer = self.canvas.create_text(
-            self.W - 24, cy, anchor="e", fill=self.t["sub"],
-            font=(SANS, 12, "bold"), text="", state="hidden")
+        # waveform only, centred: 9 bars, no text/time/dot
+        self.bars = [self.canvas.create_line(34 + i * 8, cy, 34 + i * 8, cy,
+                                             fill=self.t["accent"], width=3, capstyle="round")
+                     for i in range(9)]
         win.withdraw()
 
     def _draw_pill(self):
@@ -126,21 +115,17 @@ class Overlay:
         for item in getattr(self, "_pill_items", []):
             self.canvas.delete(item)
         self._draw_pill()
-        self.canvas.itemconfigure(self.ring, outline=self.t["pill_edge"])
-        self.canvas.itemconfigure(self.dot, fill=self.t["accent"])
-        self.canvas.itemconfigure(self.label, fill=self.t["pill_text"])
         for bar in self.bars:
             self.canvas.itemconfigure(bar, fill=self.t["accent"])
-        self.canvas.itemconfigure(self.timer, fill=self.t["sub"])
 
     # ---- public, thread-safe ----
     def show_ready(self, hotkey):
-        self.root.after(0, self._show, "ready", f"AirScript ready — hold {hotkey}", 2500)
+        self.root.after(0, self._show, "ready", "", 2500)
 
     def show_listening(self):
-        self.root.after(0, self._show, "listening", "Listening...", None)
+        self.root.after(0, self._show, "listening", "", None)
 
-    def show_transcribing(self, text="Transcribing..."):
+    def show_transcribing(self, text=""):
         self.root.after(0, self._show, "transcribing", text, None)
 
     def hide(self):
@@ -149,14 +134,9 @@ class Overlay:
     # ---- Tk thread only ----
     def _show(self, state, text, auto_hide_ms):
         self.state = state
-        self._base_text = text.rstrip(".")
         self._started = time.monotonic()
-        self.canvas.itemconfigure(self.label, text=text)
-        listening = state == "listening"
         for bar in self.bars:
-            self.canvas.itemconfigure(bar, state="normal" if listening else "hidden")
-        self.canvas.itemconfigure(self.timer, text="0:00" if listening else "",
-                                  state="normal" if listening else "hidden")
+            self.canvas.itemconfigure(bar, state="normal")
         if self._hide_id:
             self.root.after_cancel(self._hide_id)
             self._hide_id = None
@@ -183,26 +163,18 @@ class Overlay:
             self._tick_id = None
             return
         self._phase += 0.35
-        pulse = (math.sin(self._phase) + 1) / 2          # 0..1
-        cx, cy = 34, self.H // 2
+        cy = self.H // 2
         if self.state == "listening":
-            r = 7 + 3 * pulse                            # pulsing gold dot
-            fill = self.t["accent"] if pulse > 0.5 else self.t["accent_dark"]
-            for i, bar in enumerate(self.bars):          # animated waveform
-                amp = 4 + 9 * abs(math.sin(self._phase * 1.6 + i * 0.7))
-                x = 232 + i * 9
-                self.canvas.coords(bar, x, cy - amp, x, cy + amp)
-            secs = int(time.monotonic() - self._started)
-            self.canvas.itemconfigure(self.timer, text=f"{secs // 60}:{secs % 60:02d}")
+            fill, speed, maxamp = self.t["accent"], 1.6, 9
         elif self.state == "transcribing":
-            r = 7 + 3 * pulse                            # pulsing amber-gold dot
-            fill = self.t["transcribing"]
-            dots = "." * (1 + int(self._phase / 2) % 3)  # animated ellipsis
-            self.canvas.itemconfigure(self.label, text=self._base_text + dots)
-        else:                                            # ready
-            r, fill = 8, self.t["accent"]
-        self.canvas.coords(self.dot, cx - r, cy - r, cx + r, cy + r)
-        self.canvas.itemconfigure(self.dot, fill=fill)
+            fill, speed, maxamp = self.t["transcribing"], 0.8, 6
+        else:  # ready: gentle waveform flash
+            fill, speed, maxamp = self.t["accent"], 1.0, 5
+        for i, bar in enumerate(self.bars):
+            amp = 2 + (maxamp - 2) * abs(math.sin(self._phase * speed + i * 0.7))
+            x = 34 + i * 8
+            self.canvas.coords(bar, x, cy - amp, x, cy + amp)
+            self.canvas.itemconfigure(bar, fill=fill)
         self._tick_id = self.root.after(80, self._tick)
 
 
