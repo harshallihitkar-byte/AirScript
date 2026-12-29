@@ -64,9 +64,11 @@ Cleanup + config/hotkey logic, pure stdlib, runs anywhere.
 Font: Lora (SIL OFL 1.1, licence in `fonts/OFL.txt`), bundled subset in `fonts_data.py`, registered privately at startup — no install needed. Floating pill: solid 110x28 capsule, waveform only, bottom-centre.
 
 ## Updates
-The window shows **Version YYYY.NN** (year-based: 2026.01, 2026.02,
-... resetting to 2027.01 in the new year) and a **Check for updates** button
-(also checked silently on start). A newer GitHub release turns it into
+The Settings tab shows **Version YYYY.NN** (year-based: 2026.01, 2026.02,
+... resetting to 2027.01 in the new year) and a **Check for Updates** button
+(also checked silently on start); clicking it shows whether AirScript
+is up to date or an update is available, right there in Settings.
+Home has no version/update footer. A newer GitHub release turns it into
 **Download & install**: the zip downloads, AirScript quits, a script
 copies the new build over (your `config.json` and log are excluded
 from the copy, so they are never overwritten), then restarts
@@ -157,3 +159,11 @@ dotted at 16px title-bar size because the hairline ring downscaled
 to a fraction of a pixel; each icon size is now drawn with a
 size-aware ring, matching the Home medallion). Custom Vocabulary was
 removed from the Settings tab -- it lives only on Home.
+
+Version 2026.05 (internal build 25): home-settings-v2 preview --
+Version and Check for Updates moved from Home into Settings only,
+where clicking shows "AirScript is up to date" or "Update
+available" (then Download & install) right there in Settings.
+Home has no version/update footer; the Custom Vocabulary card
+(same size) sits lower, with clear breathing room around the
+green-dot Ready status.

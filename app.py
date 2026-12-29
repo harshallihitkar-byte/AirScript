@@ -401,8 +401,14 @@ class Dictation:
         self.vocab_feedback = tk.StringVar(value="")
         self._vocab_feedback_ok = True
         self._update_info = None
-        self._update_btn = None
+        self._update_btn = self._update_btn_text = None
+        self._update_status_label = None
+        # Update status lives only in Settings (home-settings-v2
+        # preview); kept here so it survives tab/theme rebuilds.
+        self._update_status_text = ""
+        self._update_status_ok = None  # True green, False accent, None sub
         self._updating = False
+        self._checking_update = False
         self._model_btn = None        # Download Model button (if missing)
         self._model_state = None      # label beside it / progress text
         self._model_bar = None        # download progress bar
@@ -509,7 +515,9 @@ class Dictation:
                 child.destroy()
         # Widgets below are recreated per tab/theme; drop stale refs so
         # background progress/update callbacks never touch destroyed ones.
-        self._capture_btn = self._capture_text = self._update_btn = None
+        self._capture_btn = self._capture_text = None
+        self._update_btn = self._update_btn_text = None
+        self._update_status_label = None
         self._model_btn = self._model_state = self._model_bar = None
         self._model_picker = self._model_picker_text = None
         self._vocab_feedback_label = None
@@ -611,29 +619,28 @@ class Dictation:
             pass
 
     def _build_home(self, r, t):
-        """Home: dictation + Custom Vocabulary quick-add card.
-
-        Same clean preview design, proportions tightened a little so
-        the vocabulary card fits the fixed 710x760 design: input +
-        Add, then a confirmation line naming the word (or saying it
-        is already added). Saved words are NOT listed here."""
+        """Home (home-settings-v2 preview): dictation + Custom
+        Vocabulary quick-add card lower down, with clear breathing
+        room around the green-dot Ready status. No Version / Check
+        for Updates footer here -- that lives only in Settings.
+        Saved vocabulary words are NOT listed here."""
         cx = self.WIN_W // 2
-        # Mic medallion: centre (355, 162), radius 50.
-        logo = self._canvas(r, cx - 50, 112, 100, 100)
-        logo.create_oval(1, 1, 99, 99, fill=t["soft"],
+        # Mic medallion: centre (355, 170), radius 56 (preview).
+        logo = self._canvas(r, cx - 56, 114, 112, 112)
+        logo.create_oval(1, 1, 111, 111, fill=t["soft"],
                          outline=t["accent"], width=1)
-        self._rounded(logo, 40, 20, 60, 56, 10, fill=t["accent"],
+        self._rounded(logo, 44, 22, 68, 62, 12, fill=t["accent"],
                       outline="")
-        logo.create_arc(29, 34, 71, 76, start=180, extent=180,
+        logo.create_arc(32, 38, 80, 86, start=180, extent=180,
                         style="arc", outline=t["accent"], width=4)
-        logo.create_line(50, 76, 50, 88, fill=t["accent"], width=4)
-        logo.create_line(36, 88, 64, 88, fill=t["accent"], width=4)
-        self._label(r, cx, 228, "AirScript", (SERIF, 36, "bold"),
+        logo.create_line(56, 86, 56, 100, fill=t["accent"], width=4)
+        logo.create_line(41, 100, 71, 100, fill=t["accent"], width=4)
+        self._label(r, cx, 240, "AirScript", (SERIF, 36, "bold"),
                     t["ink"], anchor="n")
-        self._label(r, cx, 296, "Offline dictation \u2014 hold, speak, release",
+        self._label(r, cx, 306, "Offline dictation \u2014 hold, speak, release",
                     (SANS, 13), t["sub"], anchor="n")
-        # Hotkey chips row at y=332..376 ([Ctrl] + [Win] hold to talk).
-        chips = self._canvas(r, 0, 332, self.WIN_W, 44)
+        # Hotkey chips row at y=344..390 ([Ctrl] + [Win] hold to talk).
+        chips = self._canvas(r, 0, 344, self.WIN_W, 46)
         parts = [p.strip() for p in self.cfg.hotkey.split("+") if p.strip()]
         f = tkfont.Font(font=(SANS_MED, 13))
         widths = [max(74, f.measure(p.title()) + 34) for p in parts]
@@ -642,24 +649,25 @@ class Dictation:
         x = cx - 118 if len(parts) == 2 else cx - total / 2
         for i, (part, w) in enumerate(zip(parts, widths)):
             if i:
-                chips.create_text(x - 15, 22, text="+", font=(SANS, 13),
+                chips.create_text(x - 15, 23, text="+", font=(SANS, 13),
                                   fill=t["sub"])
-            self._rounded(chips, x, 0, x + w, 44, 10, fill=t["card"],
+            self._rounded(chips, x, 0, x + w, 46, 10, fill=t["card"],
                           outline=t["edge"], width=1)
-            chips.create_text(x + w / 2, 22, text=part.title(),
+            chips.create_text(x + w / 2, 23, text=part.title(),
                               font=(SANS_MED, 13), fill=t["ink"])
             x += w + 30
-        chips.create_text(x - 30 + 14, 22, text="hold to talk",
+        chips.create_text(x - 30 + 14, 23, text="hold to talk",
                           font=(SANS, 12), fill=t["sub"], anchor="w")
-        # Record Shortcut: rounded outline button, 220x48 at y=394.
+        # Record Shortcut: rounded outline button, 220x48 at y=408.
         self._capture_btn, self._capture_text = self._rounded_button(
-            r, cx - 110, 394, 220, 48, 12,
+            r, cx - 110, 408, 220, 48, 12,
             "Press Keys Now\u2026" if self._capturing else "Record Shortcut",
             (SANS_MED, 13), t["bg"], t["accent"], t["accent_dark"],
             self._start_capture)
-        # Status: green dot + message, centred as one group at y~466.
+        # Status: green dot + message, centred as one group at y=492,
+        # with clear space above (Record ends 456) and below (card 528).
         srow = tk.Frame(r, bg=t["bg"], bd=0)
-        srow.place(x=cx, y=466, anchor="center")
+        srow.place(x=cx, y=492, anchor="center")
         dot = tk.Canvas(srow, width=12, height=12, bg=t["bg"],
                         highlightthickness=0, bd=0)
         dot.create_oval(1, 1, 11, 11, fill="#5aa05a", outline="")
@@ -667,26 +675,27 @@ class Dictation:
         tk.Label(srow, textvariable=self.status, wraplength=520,
                  font=(SANS, 12), bg=t["bg"], fg=t["sub"], bd=0,
                  padx=0, pady=0).pack(side="left")
-        # Custom Vocabulary card (48..662 x 492..652): title, hint,
-        # input + Add, confirmation line. No saved-word list.
-        card = self._canvas(r, 48, 492, 614, 160)
-        self._rounded(card, 1, 1, 613, 159, 16, fill=t["card"],
+        # Custom Vocabulary card (48..662 x 528..712, preview size,
+        # moved down): title, hint, input + Add, confirmation line.
+        # No saved-word list.
+        card = self._canvas(r, 48, 528, 614, 184)
+        self._rounded(card, 1, 1, 613, 183, 16, fill=t["card"],
                       outline=t["edge"], width=1)
-        self._label(r, 76, 512, "Custom Vocabulary",
+        self._label(r, 76, 546, "Custom Vocabulary",
                     (SERIF, 16, "bold"), t["ink"], bg=t["card"])
-        self._label(r, 76, 542,
+        self._label(r, 76, 576,
                     "Names and terms AirScript should recognise",
                     (SANS, 11), t["sub"], bg=t["card"])
-        entry_bg = self._canvas(r, 76, 570, 462, 48)
+        entry_bg = self._canvas(r, 76, 610, 458, 44)
         entry_bg.configure(bg=t["card"])
-        self._rounded(entry_bg, 1, 1, 461, 47, 10, fill=t["bg"],
+        self._rounded(entry_bg, 1, 1, 457, 43, 10, fill=t["bg"],
                       outline=t["edge"], width=1)
         placeholder = "Type a word \u2014 e.g. AirScript"
         entry = tk.Entry(r, textvariable=self.home_vocab_var,
                          font=(SANS, 12), bg=t["bg"], fg=t["ink"],
                          insertbackground=t["ink"], relief="flat", bd=0,
                          highlightthickness=0)
-        entry.place(x=94, y=582, width=426, height=24)
+        entry.place(x=94, y=620, width=422, height=24)
         if not self.home_vocab_var.get():
             self.home_vocab_var.set(placeholder)
             entry.configure(fg=t["faint"])
@@ -701,52 +710,73 @@ class Dictation:
         entry.bind("<FocusIn>", _vocab_focus_in)
         entry.bind("<FocusOut>", _vocab_focus_out)
         entry.bind("<Return>", lambda e: self._home_vocab_add())
-        self._rounded_button(r, 554, 570, 80, 48, 10, "Add",
+        self._rounded_button(r, 550, 610, 84, 44, 10, "Add",
                              (SANS_MED, 12), t["accent"], t["accent"],
                              "#ffffff", self._home_vocab_add)
         self._vocab_feedback_label = tk.Label(
             r, textvariable=self.vocab_feedback, font=(SANS_MED, 11),
             bg=t["card"], fg="#4c8a4c" if self._vocab_feedback_ok
             else t["accent_dark"], bd=0, padx=0, pady=0)
-        self._vocab_feedback_label.place(x=76, y=626)
-        self._build_footer(r, t)
+        self._vocab_feedback_label.place(x=76, y=669)
+        # No footer on Home: Version + updates are in Settings only.
 
-    def _build_footer(self, r, t):
-        """Footer: line + version left, updates right (inset 48)."""
-        foot = self._canvas(r, 0, 682, self.WIN_W, 60)
-        foot.create_line(48, 0, 662, 0, fill=t["edge"], width=1)
-        self._label(r, 48, 704, f"Version {APP_VERSION}",
+    def _build_updates_section(self, r, t):
+        """Settings updates section (home-settings-v2 preview):
+        divider at y=594, Version left, update status under it
+        (up to date / update available, shown right here after
+        clicking), Check for Updates button right -- which becomes
+        Download & install when a newer version exists."""
+        line = self._canvas(r, 0, 594, self.WIN_W, 2)
+        line.create_line(48, 1, 662, 1, fill=t["edge"], width=1)
+        self._label(r, 48, 612, f"Version {APP_VERSION}",
                     (SANS, 11), t["sub"])
-        _upd_text = (f"Download & install {version_label(self._update_info['build'])}"
-                     if self._update_info and self._update_info.get("newer")
-                     else "Check for Updates")
-        self._update_btn = self._label(r, 662, 704, _upd_text,
-                                       (SANS_MED, 11), t["accent_dark"],
-                                       anchor="ne")
-        self._update_btn.configure(cursor="hand2")
-        self._update_btn.bind("<Button-1>", lambda e: self._update_clicked())
+        self._update_status_label = tk.Label(
+            r, text=self._update_status_text, font=(SANS_MED, 11),
+            bg=t["bg"], fg=self._update_status_fg(t), bd=0, padx=0,
+            pady=0, wraplength=400, justify="left", anchor="nw")
+        self._update_status_label.place(x=48, y=640)
+        self._update_btn, self._update_btn_text = self._rounded_button(
+            r, 462, 608, 200, 52, 12, self._update_btn_label(),
+            (SANS_MED, 12), t["bg"], t["accent"], t["accent_dark"],
+            self._update_clicked)
+
+    def _update_status_fg(self, t=None):
+        t = t or self.t
+        if self._update_status_ok:
+            return "#7ee2a0" if self.theme == "dark" else "#528c4c"
+        if self._update_status_ok is False:
+            return t["accent_dark"]
+        return t["sub"]
+
+    def _update_btn_label(self):
+        # Preview button text; the version itself is in the status
+        # line ("Update available: 2026.06") beside it.
+        if self._update_info and self._update_info.get("newer"):
+            return "Download & Install"
+        return "Check for Updates"
 
     def _build_settings(self, r, t):
-        """Grouped settings (Custom Vocabulary lives only on Home)."""
-        self._label(r, 48, 112, "Settings", (SERIF, 26, "bold"), t["ink"])
-        card = self._canvas(r, 48, 172, 614, 252)
+        """Grouped settings (home-settings-v2 preview): toggles card,
+        Model, then Version + updates. Custom Vocabulary is Home only."""
+        self._label(r, 48, 108, "Settings", (SERIF, 26, "bold"), t["ink"])
+        card = self._canvas(r, 48, 164, 614, 252)
         card.configure(bg=t["bg"])
         self._rounded(card, 1, 1, 613, 251, 16, fill=t["card"],
                       outline=t["edge"], width=1)
         card.create_line(28, 90, 586, 90, fill=t["edge"], width=1)
         card.create_line(28, 168, 586, 168, fill=t["edge"], width=1)
-        self._toggle_row(r, 196, "Cleanup",
+        self._toggle_row(r, 188, "Cleanup",
                          "Remove um / uh, fix punctuation", self.cleanup)
-        self._toggle_row(r, 274, "Symbol Commands",
+        self._toggle_row(r, 266, "Symbol Commands",
                          "Say \u201cat sign Sharad\u201d to get @Sharad",
                          self.symbol_commands)
-        self._toggle_row(r, 352, "Restore Clipboard",
+        self._toggle_row(r, 344, "Restore Clipboard",
                          "Put your old clipboard back after paste",
                          self.restore)
         # Model picker: full preview width, square arrow segment with a
         # small triangle; selecting never downloads (button below does).
-        self._label(r, 48, 460, "Model", (SERIF, 14, "bold"), t["ink"])
-        picker = self._canvas(r, 48, 496, 614, 52, cursor="hand2")
+        self._label(r, 48, 452, "Model", (SERIF, 14, "bold"), t["ink"])
+        picker = self._canvas(r, 48, 488, 614, 52, cursor="hand2")
         self._rounded(picker, 1, 1, 613, 51, 10, fill=t["bg"],
                       outline=t["edge"], width=1)
         self._rounded(picker, 562, 1, 613, 51, 10, fill=t["card"],
@@ -760,20 +790,21 @@ class Dictation:
             20, 26, text=self.model_var.get(), font=(SANS, 12),
             fill=t["ink"], anchor="w")
         picker.bind("<Button-1>", lambda e: self._open_model_popup())
-        # Downloaded note / Download Model button / progress, y~560.
-        self._model_state = self._label(r, 48, 560, "", (SANS, 11),
+        # Downloaded note / Download Model button / progress, y~552.
+        self._model_state = self._label(r, 48, 552, "", (SANS, 11),
                                         t["sub"])
         self._model_bar = ttk.Progressbar(
             r, style="AirScript.Horizontal.TProgressbar",
             mode="determinate", maximum=100, length=250)
         self._model_btn, _ = self._rounded_button(
-            r, 502, 552, 160, 36, 10, "Download Model", (SANS_MED, 12),
+            r, 502, 544, 160, 36, 10, "Download Model", (SANS_MED, 12),
             t["accent"], t["accent"], "#ffffff",
             self._download_model_clicked)
         self._model_btn.place_forget()
         self._refresh_model_row()
-        # No Custom Vocabulary here (Home only); footer balances page.
-        self._build_footer(r, t)
+        # Version + Check for Updates live here only (not on Home);
+        # clicking shows up-to-date / update-available right here.
+        self._build_updates_section(r, t)
 
     def _open_model_popup(self):
         self._close_model_popup()
@@ -794,7 +825,7 @@ class Dictation:
             if py + popup_h > r.winfo_screenheight():
                 py = picker.winfo_rooty() - popup_h
         else:
-            px, py = r.winfo_rootx() + 48, r.winfo_rooty() + 548
+            px, py = r.winfo_rootx() + 48, r.winfo_rooty() + 540
         popup.geometry(f"614x{popup_h}+{px}+{py}")
         for i, model in enumerate(MODELS):
             label = MODEL_LABELS[model]
@@ -959,7 +990,7 @@ class Dictation:
             self._model_bar.place_forget()
             if self._downloading_model:
                 self._model_btn.place_forget()
-                self._model_bar.place(x=412, y=564, width=250, height=14)
+                self._model_bar.place(x=412, y=556, width=250, height=14)
             elif is_model_downloaded(self.cfg.model, BASE):
                 self._model_btn.place_forget()
                 self._model_state.configure(
@@ -967,7 +998,7 @@ class Dictation:
                     fg="#7ee2a0" if self.theme == "dark" else "#5a8c50")
             else:
                 self._model_state.configure(text="Not downloaded yet", fg=self.t["sub"])
-                self._model_btn.place(x=502, y=552, width=160, height=36)
+                self._model_btn.place(x=502, y=544, width=160, height=36)
         except tk.TclError:
             pass
 
@@ -1117,8 +1148,36 @@ class Dictation:
             log.exception("old backup cleanup failed")
 
     # ---------- updates ----------
+    # Version + update status live only in Settings (preview):
+    # clicking Check for Updates there shows up-to-date / update
+    # available right there, never on Home's Ready line.
+    def _set_update(self, msg, ok=None):
+        """Update status text (Settings section). Thread-safe."""
+        log.info(msg)
+        self._update_status_text = msg
+        self._update_status_ok = ok
+        try:
+            self.root.after(0, self._refresh_update_section)
+        except Exception:
+            pass
+
+    def _refresh_update_section(self):
+        """Repaint Settings status + button if that tab is showing.
+        Tk thread only; status text itself is kept on self, so
+        switching to Settings later shows the latest result."""
+        try:
+            if self._update_status_label is not None:
+                self._update_status_label.configure(
+                    text=self._update_status_text,
+                    fg=self._update_status_fg())
+            if self._update_btn is not None:
+                self._update_btn.itemconfigure(
+                    self._update_btn_text, text=self._update_btn_label())
+        except tk.TclError:
+            pass
+
     def _update_clicked(self):
-        if self._updating:
+        if self._updating or self._checking_update:
             return
         if self._update_info and self._update_info.get("newer"):
             threading.Thread(target=self._install_update, daemon=True).start()
@@ -1126,59 +1185,61 @@ class Dictation:
             threading.Thread(target=self._check_updates, daemon=True).start()
 
     def _check_updates(self, silent=False):
-        try:
-            info = updater.check_latest(APP_BUILD)
-        except updater.UpdateError as e:
-            log.info("update check: %s", e)
-            if not silent:
-                self._set(str(e))
+        if self._checking_update:
             return
-        self._update_info = info
-        if info["newer"]:
-            self._set(f"Update available: {version_label(info['build'])} "
-                      f"(you have {APP_VERSION}).")
-            self.root.after(0, self._refresh_update_btn)
-        elif not silent:
-            self._set(f"AirScript is up to date ({APP_VERSION}).")
-
-    def _refresh_update_btn(self):
-        if self._update_btn is not None and self._update_info:
+        self._checking_update = True
+        try:
+            if not silent:
+                self._set_update("Checking for updates\u2026")
             try:
-                self._update_btn.configure(
-                    text=f"Download & install {version_label(self._update_info['build'])}")
-            except tk.TclError:
-                pass
+                info = updater.check_latest(APP_BUILD)
+            except updater.UpdateError as e:
+                log.info("update check: %s", e)
+                if not silent:
+                    self._set_update(str(e), ok=False)
+                return
+            self._update_info = info
+            if info["newer"]:
+                self._set_update(
+                    f"Update available: {version_label(info['build'])}",
+                    ok=True)
+            else:
+                self._set_update("\u2713 AirScript is up to date", ok=True)
+        finally:
+            self._checking_update = False
 
     def _install_update(self):
         import tempfile
         info = self._update_info
         if not info or self.recording or self.busy:
-            self._set("Finish dictating first, then update.")
+            self._set_update("Finish dictating first, then update.",
+                             ok=False)
             return
         self._updating = True
         try:
             self._save_cfg()  # config is preserved across the update
             work = tempfile.mkdtemp(prefix="airscript-update-")
             zip_path = os.path.join(work, updater.ASSET_NAME)
-            self._set(f"Downloading {version_label(info['build'])}...")
+            self._set_update(f"Downloading {version_label(info['build'])}...")
             updater.download_asset(
                 info, zip_path,
-                progress=lambda pct: self._set(
+                progress=lambda pct: self._set_update(
                     f"Downloading {version_label(info['build'])}... {pct}%"))
             staging = updater.stage_zip(zip_path, os.path.join(work, "new"))
             updater.launch_installer(BASE, staging, APP_BUILD)
-            self._set(f"Installing {version_label(info['build'])}; AirScript will "
-                      f"restart.")
+            self._set_update(
+                f"Installing {version_label(info['build'])}; AirScript will "
+                f"restart.", ok=True)
             log.info("update installer launched")
             self.root.after(800, self._quit_for_update)  # hard exit unlocks exe/DLLs
         except updater.UpdateError as e:
             log.exception("update failed")
-            self._set(str(e))
+            self._set_update(str(e), ok=False)
             self._updating = False
         except Exception:
             log.exception("update failed")
-            self._set("Update failed — see airscript.log. "
-                      "Manual unzip-replace still works.")
+            self._set_update("Update failed \u2014 see airscript.log. "
+                             "Manual unzip-replace still works.", ok=False)
             self._updating = False
 
     def _hide(self):
