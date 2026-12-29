@@ -30,7 +30,8 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `min_seconds` | `0.3` | Ignore taps shorter than this |
 | `custom_vocabulary` | `""` | Names/terms to prefer, comma separated (also editable in app) |
 
-Window has Cleanup / Symbol Commands / Restore Clipboard / Dark Mode toggles, a model picker
+Window has Cleanup / Symbol Commands / Restore Clipboard toggles, a
+LIGHT / DARK serif theme toggle at the top right, a model picker
 (Swift Mini / Swift / Prime / Prime Max / Ultra, with size and speed notes), a
 **Custom Vocabulary** field (names/terms Whisper should prefer) and a
 **Record Shortcut** button to capture a new hotkey -- all applied
@@ -84,3 +85,13 @@ Build 12: model names locked as Swift Mini (Tiny, Fastest, 75MB), Swift (Base, F
 Build 13: updater rewritten as cmd/batch with visible log in the app folder (hidden PowerShell installer was silently blocked on Harshal's PC -- no log, update looped). NOTE: build-9..12 installs still carry the PowerShell installer, so updating TO build-13 needs one manual unzip-replace; build-13 onward auto-updates via batch.
 
 Build 14: selecting a model no longer downloads it automatically. If the selected model is not on disk, a **Download Model** button appears under the model picker; clicking it downloads with a progress bar showing percent and MB/GB done. Models download into a `models` folder beside the exe (models already in the Hugging Face cache from earlier builds are detected and reused). Dictating with a model that is not downloaded prompts to press Download Model instead of downloading silently. Dropdown arrow is now a proper square button.
+
+Build 15: model dropdown fixed width (sized to the longest option, no
+stretch on window resize), smaller dropdown triangle in a square button.
+
+Build 16: theme toggle moved to the top right; Dark Mode row removed
+from the settings card.
+
+Build 17: theme toggle is design I, Serif Words -- letter-spaced
+LIGHT / DARK in serif small caps at the top right, selected side
+underlined in the accent colour, no "Theme" word and no sun/moon icons.

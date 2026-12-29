@@ -335,16 +335,27 @@ class Dictation:
                 child.destroy()
         t = self.t
         r.configure(bg=t["bg"])
-        # Theme toggle, top right: sun in light mode, moon in dark.
+        # Theme toggle, top right (design I, Serif Words): letter-spaced
+        # LIGHT / DARK in serif small caps, no "Theme" word, no icons.
+        # Selected side is ink with an accent underline; the other is faint.
         top = tk.Frame(r, bg=t["bg"]); top.pack(fill="x", padx=28, pady=(14, 0))
-        def _flip_theme():
-            self.dark.set(not self.dark.get()); self._theme_changed()
-        tk.Button(top, text=("\u263e Theme" if self.dark.get() else "\u2600 Theme"),
-                  command=_flip_theme, font=(SERIF, 12, "bold"),
-                  bg=t["card"], fg=t["ink"], activebackground=t["soft"],
-                  activeforeground=t["ink"], relief="flat", bd=0,
-                  highlightbackground=t["edge"], highlightthickness=1,
-                  padx=12, pady=5, cursor="hand2").pack(side="right")
+        toggle = tk.Canvas(top, width=124, height=32, bg=t["bg"],
+                           highlightthickness=0, bd=0, cursor="hand2")
+        toggle.pack(side="right")
+        _dark = self.dark.get()
+        toggle.create_text(2, 5, text="L I G H T", anchor="nw",
+                           font=(SERIF, 11, "bold"),
+                           fill=t["faint"] if _dark else t["ink"])
+        toggle.create_text(72, 5, text="D A R K", anchor="nw",
+                           font=(SERIF, 11, "bold"),
+                           fill=t["ink"] if _dark else t["faint"])
+        _ux0, _ux1 = (72, 118) if _dark else (2, 60)
+        toggle.create_line(_ux0, 27, _ux1, 27, fill=t["accent"], width=2)
+        def _pick_theme(event):
+            want_dark = event.x >= 66
+            if want_dark != self.dark.get():
+                self.dark.set(want_dark); self._theme_changed()
+        toggle.bind("<Button-1>", _pick_theme)
         # gold mic medallion
         logo = tk.Canvas(r, width=84, height=84, bg=t["bg"],
                          highlightthickness=0, bd=0)
