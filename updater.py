@@ -4,7 +4,7 @@ The repo (harshallihitkar-byte/AirScript) is public, so releases are
 visible without any token. If access is refused it fails gracefully and
 the manual unzip-replace route still works.
 """
-import json, os, re, shutil, subprocess, sys, tempfile, urllib.error
+import json, os, re, subprocess, sys, urllib.error
 import urllib.request, zipfile
 
 REPO = "harshallihitkar-byte/AirScript"
@@ -125,105 +125,131 @@ def stage_zip(zip_path, staging_dir):
     return staging_dir
 
 
-def _ps_quote(value):
-    """Single-quote a path for PowerShell (double embedded quotes)."""
-    return "'" + str(value).replace("'", "''") + "'"
+def _bat_value(value):
+    """Escape a literal path for a batch file: % must be doubled or cmd
+    will treat it as a variable reference."""
+    return str(value).replace("%", "%%")
 
 
 def build_install_script(base_dir, staging_dir, current_build, pid):
-    """PowerShell script run AFTER AirScript exits (exe is locked while
-    running): wait/kill leftover processes at the exact install path,
-    back up, force-copy new files, verify the installed exe hash matches
-    the staged exe, restore preserved config/log, restart, clean staging.
-    Returns (script_text, backup_dir).
+    """cmd/batch script run AFTER AirScript exits (exe locked while
+    running). Returns (script_text, backup_dir).
 
-    Build-7/8 bug (install loop): robocopy defaults retry locked files
-    1,000,000 times at 30s intervals and may skip files it judges "same",
-    so a still-running/tray AirScript (or same-size exe) made the hidden
-    installer hang or silently keep the old build, with no log. Hence
-    /R:2 /W:1 /IS /IT, exact-path process kill, hash verification, and a
-    log at %TEMP%\airscript-update.log.
+    Why batch, not PowerShell (build-13): on Harshal's PC the hidden
+    PowerShell installer never started at all -- no %TEMP% log was ever
+    created, so execution policy / antivirus silently blocked
+    `powershell -ExecutionPolicy Bypass -WindowStyle Hidden`. cmd.exe
+    batch files are not subject to PowerShell execution policy. The
+    installer window is visible (minimised) and it logs to
+    airscript-update.log IN THE APP FOLDER, where it can be found.
+    launch_installer also writes the first log line from Python before
+    starting cmd, so the log exists even if cmd itself fails to start.
+
+    Steps: wait for the app pid to exit, back up current install,
+    force-copy new build (robocopy /IS /IT, capped retries), verify
+    installed exe SHA256 == staged exe (certutil), on mismatch kill
+    leftover AirScript processes and retry once, else roll back.
+    config.json / airscript.log are restored from the backup.
     """
     backup_dir = f"{base_dir}.backup-build{current_build}"
-    preserve = ", ".join(_ps_quote(name) for name in PRESERVE)
-    script = f"""$ErrorActionPreference = 'Continue'
-$base = {_ps_quote(base_dir)}
-$staging = {_ps_quote(staging_dir)}
-$backup = {_ps_quote(backup_dir)}
-$preserve = @({preserve})
-$log = Join-Path $env:TEMP 'airscript-update.log'
-function Log($m) {{ "$(Get-Date -Format o) $m" | Out-File $log -Append -Encoding utf8 }}
-Log "installer start base=$base staging=$staging pid={int(pid)}"
-# wait briefly for AirScript to exit so its exe/DLLs unlock, then kill
-# any leftover process running from this exact install path (tray copy)
-for ($i = 0; $i -lt 30; $i++) {{
-  if (-not (Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue)) {{ break }}
-  Start-Sleep -Milliseconds 500
-}}
-$exePath = Join-Path $base 'AirScript.exe'
-Get-Process -Name 'AirScript' -ErrorAction SilentlyContinue | Where-Object {{
-  try {{ $_.Path -eq $exePath }} catch {{ $false }}
-}} | ForEach-Object {{ Log "killing leftover pid=$($_.Id)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }}
-Start-Sleep -Milliseconds 800
-# save user files, then back up the whole current install
-$saved = @{{}}
-foreach ($name in $preserve) {{
-  $p = Join-Path $base $name
-  if (Test-Path $p) {{ $saved[$name] = [IO.File]::ReadAllBytes($p) }}
-}}
-if (Test-Path $backup) {{ Remove-Item $backup -Recurse -Force -ErrorAction SilentlyContinue }}
-robocopy $base $backup /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> $log 2>&1
-Log "backup robocopy exit=$LASTEXITCODE"
-# install new build over the top: /IS /IT force-copy same/tweaked files
-robocopy $staging $base /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> $log 2>&1
-$copyCode = $LASTEXITCODE
-Log "install robocopy exit=$copyCode"
-# verify: installed exe must byte-match the staged exe (it embeds the
-# build number, so a match proves the new version actually landed)
-$stagedHash = (Get-FileHash (Join-Path $staging 'AirScript.exe') -Algorithm SHA256).Hash
-$installedHash = (Get-FileHash $exePath -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
-if ($copyCode -ge 8 -or $installedHash -ne $stagedHash) {{
-  Log "verify failed (copy=$copyCode hash match=$($installedHash -eq $stagedHash)); retrying with Copy-Item"
-  Get-Process -Name 'AirScript' -ErrorAction SilentlyContinue | Where-Object {{
-    try {{ $_.Path -eq $exePath }} catch {{ $false }}
-  }} | ForEach-Object {{ Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }}
-  Start-Sleep -Milliseconds 500
-  Copy-Item (Join-Path $staging '*') $base -Recurse -Force -ErrorAction Continue
-  $installedHash = (Get-FileHash $exePath -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
-}}
-if ($installedHash -ne $stagedHash) {{
-  Log "install FAILED, rolling back from $backup"
-  robocopy $backup $base /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> $log 2>&1
-  Log "rollback robocopy exit=$LASTEXITCODE"
-}} else {{
-  Log "install verified: exe hash matches staged build"
-}}
-# restore preserved user files (config incl. vocabulary, log)
-foreach ($name in $saved.Keys) {{
-  [IO.File]::WriteAllBytes((Join-Path $base $name), $saved[$name])
-}}
-Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
-Log "restarting $exePath"
-Start-Process $exePath -WorkingDirectory $base
+    base = _bat_value(base_dir)
+    staging = _bat_value(staging_dir)
+    backup = _bat_value(backup_dir)
+    preserve = " ".join(PRESERVE)
+    script = f"""@echo off
+setlocal EnableExtensions
+title AirScript Update
+set "BASE={base}"
+set "STAGING={staging}"
+set "BACKUP={backup}"
+set "LOG=%BASE%\\airscript-update.log"
+set "PID={int(pid)}"
+call :log installer start base="%BASE%" staging="%STAGING%" pid=%PID%
+echo Updating AirScript - please wait...
+rem wait up to ~15s for AirScript to exit so exe/DLLs unlock
+set /a TRIES=0
+:waitloop
+tasklist /FI "PID eq %PID%" /NH 2>nul | findstr /C:" %PID% " >nul
+if errorlevel 1 goto exited
+set /a TRIES+=1
+if %TRIES% GEQ 30 goto exited
+timeout /t 1 /nobreak >nul
+goto waitloop
+:exited
+call :log app exited or wait timed out after %TRIES% tries
+rem back up the whole current install (also holds config/log to restore)
+if exist "%BACKUP%" rmdir /s /q "%BACKUP%"
+robocopy "%BASE%" "%BACKUP%" /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
+call :log backup robocopy exit=%ERRORLEVEL%
+rem install new build over the top; /IS /IT force-copy same/tweaked files
+robocopy "%STAGING%" "%BASE%" /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
+set COPYCODE=%ERRORLEVEL%
+call :log install robocopy exit=%COPYCODE%
+call :verify
+if "%VERIFIED%"=="1" goto verified
+call :log verify failed, killing leftover AirScript and retrying copy
+taskkill /IM AirScript.exe /F >> "%LOG%" 2>&1
+timeout /t 1 /nobreak >nul
+robocopy "%STAGING%" "%BASE%" /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
+call :log retry robocopy exit=%ERRORLEVEL%
+call :verify
+if "%VERIFIED%"=="1" goto verified
+call :log install FAILED, rolling back from backup
+robocopy "%BACKUP%" "%BASE%" /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
+call :log rollback robocopy exit=%ERRORLEVEL%
+goto restore
+:verified
+call :log install verified: exe hash matches staged build
+:restore
+rem restore preserved user files from backup (config, log)
+for %%F in ({preserve}) do if exist "%BACKUP%\\%%F" copy /y "%BACKUP%\\%%F" "%BASE%\\%%F" >> "%LOG%" 2>&1
+rmdir /s /q "%STAGING%" 2>nul
+call :log restarting AirScript
+echo Update finished. Restarting AirScript...
+cd /d "%BASE%"
+start "" "%BASE%\\AirScript.exe"
+exit /b 0
+
+:verify
+set VERIFIED=0
+set STAGEDHASH=
+set INSTALLEDHASH=
+for /f "skip=1 tokens=*" %%H in ('certutil -hashfile "%STAGING%\\AirScript.exe" SHA256 2^>nul') do if not defined STAGEDHASH set "STAGEDHASH=%%H"
+for /f "skip=1 tokens=*" %%H in ('certutil -hashfile "%BASE%\\AirScript.exe" SHA256 2^>nul') do if not defined INSTALLEDHASH set "INSTALLEDHASH=%%H"
+set "STAGEDHASH=%STAGEDHASH: =%"
+set "INSTALLEDHASH=%INSTALLEDHASH: =%"
+call :log staged hash=%STAGEDHASH% installed hash=%INSTALLEDHASH%
+if defined STAGEDHASH if /i "%STAGEDHASH%"=="%INSTALLEDHASH%" set VERIFIED=1
+exit /b 0
+
+:log
+echo %DATE% %TIME% %* >> "%LOG%"
+exit /b 0
 """
     return script, backup_dir
 
 
 def launch_installer(base_dir, staging_dir, current_build):
-    """Write + start the detached install script. Caller must then quit
-    AirScript promptly so the script can replace files and restart it."""
+    """Write + start the batch installer. Caller must then quit
+    AirScript promptly so the script can replace files and restart it.
+    The batch file and log live in the app folder (visible, findable);
+    the first log line is written here, before cmd starts, so a log
+    exists even if launching cmd fails."""
     if sys.platform != "win32":
         raise UpdateError("Auto-install is Windows-only.")
     script, backup_dir = build_install_script(
         base_dir, staging_dir, current_build, os.getpid())
-    fd, script_path = tempfile.mkstemp(prefix="airscript-update-",
-                                       suffix=".ps1")
-    with os.fdopen(fd, "w", encoding="utf-8-sig") as f:
+    log_path = os.path.join(base_dir, "airscript-update.log")
+    bat_path = os.path.join(base_dir, "airscript-updater.bat")
+    with open(log_path, "a", encoding="utf-8") as f:
+        f.write(f"launching batch installer {bat_path} "
+                f"(from build-{current_build})\n")
+    with open(bat_path, "w", encoding="ascii", errors="replace",
+              newline="\r\n") as f:
         f.write(script)
+    # Visible (minimised) console: a hidden script that silently never
+    # runs is exactly the failure this replaces.
     subprocess.Popen(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-         "-WindowStyle", "Hidden", "-File", script_path],
-        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        | getattr(subprocess, "DETACHED_PROCESS", 0),
-        close_fds=True)
+        ["cmd.exe", "/c", "start", "/min", "AirScript Update", bat_path],
+        cwd=base_dir, close_fds=True)
     return backup_dir

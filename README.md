@@ -65,7 +65,9 @@ The window shows **Version build-N** and a **Check for updates** button
 **Download & install**: the zip downloads, AirScript quits, a script backs
 up the current folder to `<folder>.backup-buildN`, copies the new build
 over, restores your `config.json` (hotkey/theme/vocabulary) and log,
-then restarts AirScript.
+then restarts AirScript. The installer is a visible batch file
+(`airscript-updater.bat`) logging to `airscript-update.log` in the
+app folder -- no PowerShell, so execution policy cannot block it.
 
 The repo is public, so no token is needed for updates. Manual
 unzip-and-replace always still works.
@@ -78,3 +80,5 @@ Build 10: symbol voice commands (at sign, hash tag, new line, new paragraph, ful
 Build 11: Title Case options, cooler model names (Swift/Swift Plus/Prime/Ultra/Ultra Max), Quit and Hide to Tray buttons removed (close hides to tray, tray Quit remains), hotkey dropdown removed in favour of Record Shortcut only.
 
 Build 12: model names locked as Swift Mini (Tiny, Fastest, 75MB), Swift (Base, Fast, 145MB), Prime (Small, Recommended, 500MB), Prime Max (Medium, More Accurate, 1.5GB), Ultra (Large-v3, Best, 3GB). Config values unchanged.
+
+Build 13: updater rewritten as cmd/batch with visible log in the app folder (hidden PowerShell installer was silently blocked on Harshal's PC -- no log, update looped). NOTE: build-9..12 installs still carry the PowerShell installer, so updating TO build-13 needs one manual unzip-replace; build-13 onward auto-updates via batch.

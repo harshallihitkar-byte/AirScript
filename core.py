@@ -20,7 +20,7 @@ def model_from_label(label):
     return MODEL_BY_LABEL.get(label, label)
 # Release build number: GitHub tag is build-<n>; bump before each push
 # so the shipped exe knows its own version for the update check.
-APP_BUILD = 12
+APP_BUILD = 13
 MODIFIERS = {"ctrl", "alt", "shift", "win"}
 # keys allowed as the non-modifier part of a hotkey
 NAMED_KEYS = {"space", "tab", "caps lock", "f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"}
