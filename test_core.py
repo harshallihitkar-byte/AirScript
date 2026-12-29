@@ -1,6 +1,6 @@
 import json, os, tempfile, unittest, zipfile
 import updater
-from core import APP_BUILD
+from core import APP_BUILD, APP_VERSION, version_label
 from core import (Config, apply_symbol_commands, clean_text,
                   download_percent, downloaded_model_path, format_bytes,
                   is_model_downloaded, local_model_dir,
@@ -93,7 +93,18 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(updater.parse_build_number("build-7"), 7)
         self.assertIsNone(updater.parse_build_number("v1.0"))
         self.assertIsNone(updater.parse_build_number(None))
-        self.assertGreaterEqual(APP_BUILD, 13)
+        self.assertGreaterEqual(APP_BUILD, 21)
+    def test_version_label_mapping(self):
+        # Display version is year-based; internal build keeps counting.
+        self.assertEqual(version_label(21), "2026.01")
+        self.assertEqual(version_label(22), "2026.02")
+        self.assertEqual(version_label(30), "2026.10")
+        self.assertEqual(version_label(20), "build-20")  # pre-scheme
+        self.assertEqual(APP_VERSION, version_label(APP_BUILD))
+        # Updater accepts display-version tags as the same build.
+        self.assertEqual(updater.parse_build_number("2026.01"), 21)
+        self.assertEqual(updater.parse_build_number("v2026.02"), 22)
+        self.assertIsNone(updater.parse_build_number("2026.00"))
     def test_select_asset(self):
         rel = {"assets": [{"name": "other.zip"}, {"name": updater.ASSET_NAME, "url": "u"}]}
         self.assertEqual(updater.select_asset(rel)["url"], "u")

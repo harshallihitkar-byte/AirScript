@@ -61,7 +61,8 @@ Cleanup + config/hotkey logic, pure stdlib, runs anywhere.
 Font: Lora (SIL OFL 1.1, licence in `fonts/OFL.txt`), bundled subset in `fonts_data.py`, registered privately at startup — no install needed. Floating pill: solid 110x28 capsule, waveform only, bottom-centre.
 
 ## Updates
-The window shows **Version build-N** and a **Check for updates** button
+The window shows **Version YYYY.NN** (year-based: 2026.01, 2026.02,
+... resetting to 2027.01 in the new year) and a **Check for updates** button
 (also checked silently on start). A newer GitHub release turns it into
 **Download & install**: the zip downloads, AirScript quits, a script backs
 up the current folder to `<folder>.backup-buildN`, copies the new build
@@ -119,3 +120,11 @@ extra space -- nothing stretches, so the sample alignment is kept
 at any window size (minimum size is the design size). Tab/theme
 switches no longer snap the window back, and the model option list
 anchors to the picker wherever the centred design sits.
+
+Version 2026.01 (internal build 21): version naming is now
+year-based in the app (2026.01, 2026.02, ...; 2027.01 next year)
+instead of build-19/build-20. Internally the build number keeps
+counting up and GitHub release tags stay build-<n> (build-21 =
+2026.01, build-22 = 2026.02), so the auto-updater comparison is
+unchanged and older installs still see the update. At a year
+change, update VERSION_YEAR / VERSION_FIRST_BUILD in core.py.

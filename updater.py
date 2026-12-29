@@ -7,6 +7,8 @@ the manual unzip-replace route still works.
 import json, os, re, subprocess, sys, urllib.error
 import urllib.request, zipfile
 
+from core import VERSION_FIRST_BUILD, VERSION_YEAR, version_label
+
 REPO = "harshallihitkar-byte/AirScript"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 ASSET_NAME = "AirScript-Windows.zip"
@@ -22,9 +24,22 @@ class UpdateAccessError(UpdateError):
 
 
 def parse_build_number(tag):
-    """'build-7' -> 7, anything else -> None."""
-    m = re.fullmatch(r"build-(\d+)", str(tag or "").strip())
-    return int(m.group(1)) if m else None
+    """Release tag -> internal build number, or None.
+
+    'build-21' -> 21 (current tag scheme; the workflow tags releases
+    build-<run_number>). Display-version tags are also accepted so a
+    future tag rename cannot break the updater: '2026.01' (or
+    'v2026.01') -> 21, '2026.02' -> 22, using the same year mapping
+    as core.version_label. Comparison always uses the build number,
+    never the display string."""
+    text = str(tag or "").strip()
+    m = re.fullmatch(r"build-(\d+)", text)
+    if m:
+        return int(m.group(1))
+    m = re.fullmatch(r"v?(\d{4})\.(\d+)", text)
+    if m and int(m.group(1)) == VERSION_YEAR and int(m.group(2)) >= 1:
+        return VERSION_FIRST_BUILD + int(m.group(2)) - 1
+    return None
 
 
 def select_asset(release):
@@ -64,6 +79,7 @@ def check_latest(current_build, timeout=15):
         raise UpdateError("Latest release has no AirScript-Windows.zip asset.")
     return {
         "build": build,
+        "version": version_label(build),
         "tag": release.get("tag_name"),
         "asset_api_url": asset.get("url"),
         "asset_size": asset.get("size", 0),

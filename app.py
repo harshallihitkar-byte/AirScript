@@ -5,12 +5,14 @@ Config: config.json beside this file. Log: airscript.log beside this file.
 import json, logging, math, os, queue, sys, threading, time, tkinter as tk
 from tkinter import ttk, font as tkfont
 
-from core import (APP_BUILD, Config, MODEL_FILES, apply_symbol_commands,
+from core import (APP_BUILD, APP_VERSION, Config, MODEL_FILES,
+                  apply_symbol_commands,
                   clean_text, download_percent, downloaded_model_path,
                   format_bytes, is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
                   normalize_vocabulary, parse_hotkey,
-                  transcribe_options, trim_silence, MODELS, MODEL_LABELS)
+                  transcribe_options, trim_silence, version_label,
+                  MODELS, MODEL_LABELS)
 import updater
 
 BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
@@ -546,9 +548,9 @@ class Dictation:
         # Footer: line + version left, updates right (inset 48).
         foot = self._canvas(r, 0, 682, self.WIN_W, 60)
         foot.create_line(48, 0, 662, 0, fill=t["edge"], width=1)
-        self._label(r, 48, 704, f"Version build-{APP_BUILD}",
+        self._label(r, 48, 704, f"Version {APP_VERSION}",
                     (SANS, 11), t["sub"])
-        _upd_text = (f"Download & install build-{self._update_info['build']}"
+        _upd_text = (f"Download & install {version_label(self._update_info['build'])}"
                      if self._update_info and self._update_info.get("newer")
                      else "Check for Updates")
         self._update_btn = self._label(r, 662, 704, _upd_text,
@@ -943,17 +945,17 @@ class Dictation:
             return
         self._update_info = info
         if info["newer"]:
-            self._set(f"Update available: build-{info['build']} "
-                      f"(you have build-{APP_BUILD}).")
+            self._set(f"Update available: {version_label(info['build'])} "
+                      f"(you have {APP_VERSION}).")
             self.root.after(0, self._refresh_update_btn)
         elif not silent:
-            self._set(f"AirScript is up to date (build-{APP_BUILD}).")
+            self._set(f"AirScript is up to date ({APP_VERSION}).")
 
     def _refresh_update_btn(self):
         if self._update_btn is not None and self._update_info:
             try:
                 self._update_btn.configure(
-                    text=f"Download & install build-{self._update_info['build']}")
+                    text=f"Download & install {version_label(self._update_info['build'])}")
             except tk.TclError:
                 pass
 
@@ -968,14 +970,14 @@ class Dictation:
             self._save_cfg()  # config is preserved across the update
             work = tempfile.mkdtemp(prefix="airscript-update-")
             zip_path = os.path.join(work, updater.ASSET_NAME)
-            self._set(f"Downloading build-{info['build']}...")
+            self._set(f"Downloading {version_label(info['build'])}...")
             updater.download_asset(
                 info, zip_path,
                 progress=lambda pct: self._set(
-                    f"Downloading build-{info['build']}... {pct}%"))
+                    f"Downloading {version_label(info['build'])}... {pct}%"))
             staging = updater.stage_zip(zip_path, os.path.join(work, "new"))
             backup = updater.launch_installer(BASE, staging, APP_BUILD)
-            self._set(f"Installing build-{info['build']}; AirScript will "
+            self._set(f"Installing {version_label(info['build'])}; AirScript will "
                       f"restart. Backup: {backup}")
             log.info("update installer launched, backup=%s", backup)
             self.root.after(800, self._quit_for_update)  # hard exit unlocks exe/DLLs

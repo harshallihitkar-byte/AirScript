@@ -85,7 +85,26 @@ def download_percent(done, total):
     return max(0, min(100, int(done * 100 / total)))
 # Release build number: GitHub tag is build-<n>; bump before each push
 # so the shipped exe knows its own version for the update check.
-APP_BUILD = 20
+# Display version (Harshal, 30 Dec 2026): year-based, 2026.01, 2026.02,
+# ... resetting to 2027.01 in the new year. The internal build number
+# keeps counting up forever (updater comparison + build-<n> tags), and
+# version_label() maps it to the display version: the first build of
+# VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. At a year
+# change, set VERSION_YEAR to the new year and VERSION_FIRST_BUILD to
+# that year's first build number before pushing it.
+APP_BUILD = 21
+VERSION_YEAR = 2026
+VERSION_FIRST_BUILD = 21
+
+def version_label(build=None):
+    """Internal build number -> display version: 21 -> '2026.01',
+    22 -> '2026.02'. Builds before the year scheme keep 'build-<n>'."""
+    n = APP_BUILD if build is None else int(build)
+    if n < VERSION_FIRST_BUILD:
+        return f"build-{n}"
+    return f"{VERSION_YEAR}.{n - VERSION_FIRST_BUILD + 1:02d}"
+
+APP_VERSION = version_label()
 MODIFIERS = {"ctrl", "alt", "shift", "win"}
 # keys allowed as the non-modifier part of a hotkey
 NAMED_KEYS = {"space", "tab", "caps lock", "f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"}
