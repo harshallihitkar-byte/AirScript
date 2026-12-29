@@ -646,7 +646,9 @@ class Dictation:
         widths = [max(74, f.measure(p.title()) + 34) for p in parts]
         hold_w = tkfont.Font(font=(SANS, 12)).measure("hold to talk")
         total = sum(widths) + 30 * max(0, len(parts) - 1) + 14 + hold_w
-        x = cx - 118 if len(parts) == 2 else cx - total / 2
+        # Whole row (chips + "+" + "hold to talk") centred exactly
+        # on the window's central vertical line (x = cx = 355).
+        x = cx - total / 2
         for i, (part, w) in enumerate(zip(parts, widths)):
             if i:
                 chips.create_text(x - 15, 23, text="+", font=(SANS, 13),

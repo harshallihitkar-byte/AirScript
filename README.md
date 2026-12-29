@@ -167,3 +167,7 @@ available" (then Download & install) right there in Settings.
 Home has no version/update footer; the Custom Vocabulary card
 (same size) sits lower, with clear breathing room around the
 green-dot Ready status.
+
+Version 2026.06 (internal build 26): the hotkey row on Home
+(Ctrl + Win, hold to talk) is centred exactly on the window's
+central vertical line as one group.
