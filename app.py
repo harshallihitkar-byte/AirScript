@@ -301,7 +301,8 @@ class Dictation:
         self.theme = _load_theme()
         self.t = THEMES[self.theme]
         self.dark = tk.BooleanVar(value=self.theme == "dark")
-        self.status = tk.StringVar(value=f"Hold {cfg.hotkey}, speak, release. Model loads on first use.")
+        self.status = tk.StringVar(value="Ready")
+        self.tab = "home"   # "home" (clean) | "settings" (grouped)
         self.frames, self.recording, self.model, self.busy = [], False, None, False
         self.combo = set(self.mods) | {self.trigger}
         self._pressed = set()
@@ -328,20 +329,56 @@ class Dictation:
         log.info("started hotkey=%s model=%s", cfg.hotkey, cfg.model)
 
     # ---------- UI ----------
+    @staticmethod
+    def _rounded(canvas, x0, y0, x1, y1, r, **kw):
+        pts = [x0+r, y0, x1-r, y0, x1, y0, x1, y0+r, x1, y1-r, x1, y1,
+               x1-r, y1, x0+r, y1, x0, y1, x0, y1-r, x0, y0+r, x0, y0]
+        return canvas.create_polygon(pts, smooth=True, **kw)
+
+    def _show_tab(self, tab):
+        if tab == self.tab:
+            return
+        if self._capturing:  # leaving Home cancels shortcut capture
+            self._capturing = False
+            self._capture_pressed, self._capture_peak = set(), set()
+            if self._capture_timeout_id:
+                self.root.after_cancel(self._capture_timeout_id)
+                self._capture_timeout_id = None
+        self.tab = tab
+        self._build_ui()
+
     def _build_ui(self):
         r = self.root
         for child in r.winfo_children():
             if child is not self.overlay.win:  # keep floating pill alive
                 child.destroy()
+        # Widgets below are recreated per tab/theme; drop stale refs so
+        # background progress/update callbacks never touch destroyed ones.
+        self._capture_btn = self._update_btn = None
+        self._model_btn = self._model_state = self._model_bar = None
         t = self.t
         r.configure(bg=t["bg"])
-        # Theme toggle, top right (design I, Serif Words): letter-spaced
-        # LIGHT / DARK in serif small caps, no "Theme" word, no icons.
-        # Selected side is ink with an accent underline; the other is faint.
-        top = tk.Frame(r, bg=t["bg"]); top.pack(fill="x", padx=28, pady=(14, 0))
+        # Top bar: Home | Settings segmented pill left, LIGHT/DARK right.
+        top = tk.Frame(r, bg=t["bg"]); top.pack(fill="x", padx=28, pady=(16, 0))
+        tabs = tk.Canvas(top, width=220, height=44, bg=t["bg"],
+                         highlightthickness=0, bd=0, cursor="hand2")
+        tabs.pack(side="left")
+        self._rounded(tabs, 1, 1, 219, 43, 21, fill=t["card"], outline=t["edge"])
+        ax0 = 5 if self.tab == "home" else 113
+        self._rounded(tabs, ax0, 5, ax0 + 102, 39, 17,
+                      fill=t["bg"], outline=t["edge"])
+        tabs.create_text(56, 22, text="Home", font=(SANS, 12, "bold"),
+                         fill=t["ink"] if self.tab == "home" else t["sub"])
+        tabs.create_text(164, 22, text="Settings", font=(SANS, 12, "bold"),
+                         fill=t["ink"] if self.tab == "settings" else t["sub"])
+        tabs.bind("<Button-1>",
+                  lambda e: self._show_tab("home" if e.x < 110 else "settings"))
+        # Theme toggle (design I, Serif Words): letter-spaced LIGHT / DARK
+        # in serif small caps, no "Theme" word, no icons. Selected side
+        # is ink with an accent underline; the other is faint.
         toggle = tk.Canvas(top, width=124, height=32, bg=t["bg"],
                            highlightthickness=0, bd=0, cursor="hand2")
-        toggle.pack(side="right")
+        toggle.pack(side="right", pady=6)
         _dark = self.dark.get()
         toggle.create_text(2, 5, text="L I G H T", anchor="nw",
                            font=(SERIF, 11, "bold"),
@@ -356,34 +393,22 @@ class Dictation:
             if want_dark != self.dark.get():
                 self.dark.set(want_dark); self._theme_changed()
         toggle.bind("<Button-1>", _pick_theme)
-        # gold mic medallion
-        logo = tk.Canvas(r, width=84, height=84, bg=t["bg"],
-                         highlightthickness=0, bd=0)
-        logo.pack(pady=(6, 4))
-        logo.create_oval(4, 4, 80, 80, fill=t["soft"], outline=t["accent"], width=1)
-        logo.create_oval(34, 18, 50, 44, fill=self.t["accent"], outline="")          # mic head
-        logo.create_arc(27, 30, 57, 58, start=180, extent=180,
-                        style="arc", outline=t["accent"], width=3)               # cradle
-        logo.create_line(42, 58, 42, 66, fill=self.t["accent"], width=3)
-        logo.create_line(33, 66, 51, 66, fill=self.t["accent"], width=3)
-        tk.Label(r, text="AirScript", font=(SERIF, 32),
-                 bg=t["bg"], fg=t["ink"]).pack(pady=(2, 2))
-        tk.Label(r, text="Offline dictation  —  hold, speak, release",
-                 font=(SANS, 11), bg=t["bg"], fg=t["sub"]).pack()
-        # hotkey chips, e.g. [Ctrl] + [Alt]  hold to talk
-        chips = tk.Frame(r, bg=t["bg"]); chips.pack(pady=(14, 16))
-        parts = [p.strip() for p in self.cfg.hotkey.split("+") if p.strip()]
-        for i, part in enumerate(parts):
-            if i:
-                tk.Label(chips, text="+", font=(SERIF, 12, "bold"),
-                         bg=t["bg"], fg=t["faint"]).pack(side="left", padx=5)
-            chip = tk.Frame(chips, bg=t["card"], highlightbackground=t["edge"],
-                            highlightthickness=1)
-            chip.pack(side="left")
-            tk.Label(chip, text=part.title(), font=(SERIF, 12, "bold"),
-                     bg=t["card"], fg=t["ink"], padx=12, pady=5).pack()
-        tk.Label(chips, text="  hold to talk", font=(SANS, 11),
-                 bg=t["bg"], fg=t["sub"]).pack(side="left", padx=6)
+        tk.Frame(r, bg=t["edge"], height=1).pack(fill="x", padx=28, pady=(14, 0))
+        # Footer (both tabs): version left, updates right.
+        foot = tk.Frame(r, bg=t["bg"]); foot.pack(side="bottom", fill="x", padx=28)
+        tk.Frame(foot, bg=t["edge"], height=1).pack(fill="x")
+        frow = tk.Frame(foot, bg=t["bg"]); frow.pack(fill="x", pady=(10, 16))
+        tk.Label(frow, text=f"Version build-{APP_BUILD}", font=(SANS, 11),
+                 bg=t["bg"], fg=t["sub"]).pack(side="left")
+        _upd_text = (f"Download & install build-{self._update_info['build']}"
+                     if self._update_info and self._update_info.get("newer")
+                     else "Check for Updates")
+        self._update_btn = tk.Button(
+            frow, text=_upd_text, command=self._update_clicked,
+            font=(SANS, 11, "bold"), bg=t["bg"], fg=t["accent_dark"],
+            activebackground=t["soft"], activeforeground=t["accent_dark"],
+            relief="flat", bd=0, padx=6, pady=3, cursor="hand2")
+        self._update_btn.pack(side="right")
         style = ttk.Style(r)
         try:
             style.theme_use("clam")
@@ -402,46 +427,93 @@ class Dictation:
         style.map("AirScript.TCombobox",
                   fieldbackground=[("readonly", t["card"])],
                   foreground=[("readonly", t["ink"])])
-        # hotkey: Record Shortcut capture only, applied live
-        hk = tk.Frame(r, bg=t["bg"]); hk.pack(pady=(0, 14))
-        tk.Label(hk, text="Hotkey", font=(SERIF, 12, "bold"),
-                 bg=t["bg"], fg=t["sub"]).pack(side="left", padx=(0, 8))
+        if self.tab == "settings":
+            self._build_settings(r, t)
+        else:
+            self._build_home(r, t)
+        r.protocol("WM_DELETE_WINDOW", self._hide)
+
+    def _build_home(self, r, t):
+        """Clean main screen: dictation only, nothing else."""
+        # gold mic medallion
+        logo = tk.Canvas(r, width=96, height=96, bg=t["bg"],
+                         highlightthickness=0, bd=0)
+        logo.pack(pady=(34, 8))
+        logo.create_oval(5, 5, 91, 91, fill=t["soft"], outline=t["accent"], width=1)
+        logo.create_oval(40, 20, 56, 50, fill=t["accent"], outline="")  # mic head
+        logo.create_arc(31, 34, 65, 68, start=180, extent=180,
+                        style="arc", outline=t["accent"], width=3)       # cradle
+        logo.create_line(48, 68, 48, 76, fill=t["accent"], width=3)
+        logo.create_line(39, 76, 57, 76, fill=t["accent"], width=3)
+        tk.Label(r, text="AirScript", font=(SERIF, 36),
+                 bg=t["bg"], fg=t["ink"]).pack(pady=(2, 2))
+        tk.Label(r, text="Offline dictation  \u2014  hold, speak, release",
+                 font=(SANS, 11), bg=t["bg"], fg=t["sub"]).pack()
+        # hotkey chips, e.g. [Ctrl] + [Win]  hold to talk
+        chips = tk.Frame(r, bg=t["bg"]); chips.pack(pady=(24, 22))
+        parts = [p.strip() for p in self.cfg.hotkey.split("+") if p.strip()]
+        for i, part in enumerate(parts):
+            if i:
+                tk.Label(chips, text="+", font=(SERIF, 12, "bold"),
+                         bg=t["bg"], fg=t["faint"]).pack(side="left", padx=5)
+            chip = tk.Frame(chips, bg=t["card"], highlightbackground=t["edge"],
+                            highlightthickness=1)
+            chip.pack(side="left")
+            tk.Label(chip, text=part.title(), font=(SERIF, 12, "bold"),
+                     bg=t["card"], fg=t["ink"], padx=14, pady=7).pack()
+        tk.Label(chips, text="  hold to talk", font=(SANS, 11),
+                 bg=t["bg"], fg=t["sub"]).pack(side="left", padx=6)
+        # Record Shortcut capture only, applied live
         self._capture_btn = tk.Button(
-            hk, text="Record Shortcut" if not self._capturing else "Press Keys Now\u2026",
-            command=self._start_capture, font=(SERIF, 12, "bold"),
-            bg=t["card"], fg=t["ink"], activebackground=t["soft"],
-            activeforeground=t["ink"], relief="flat", bd=0,
-            highlightbackground=t["edge"], highlightthickness=1,
-            padx=12, pady=5, cursor="hand2")
-        self._capture_btn.pack(side="left", padx=(10, 0))
-        # settings card with gold toggle switches
+            r, text="Record Shortcut" if not self._capturing else "Press Keys Now\u2026",
+            command=self._start_capture, font=(SANS, 12, "bold"),
+            bg=t["bg"], fg=t["accent_dark"], activebackground=t["soft"],
+            activeforeground=t["accent_dark"], relief="flat", bd=0,
+            highlightbackground=t["accent"], highlightthickness=1,
+            padx=34, pady=10, cursor="hand2")
+        self._capture_btn.pack()
+        # status: green dot + message, centred
+        srow = tk.Frame(r, bg=t["bg"]); srow.pack(pady=(34, 10), padx=28)
+        dot = tk.Canvas(srow, width=12, height=12, bg=t["bg"],
+                        highlightthickness=0, bd=0)
+        dot.create_oval(2, 2, 10, 10, fill="#5aa05a", outline="")
+        dot.pack(side="left", padx=(0, 6), pady=3)
+        tk.Label(srow, textvariable=self.status, wraplength=400,
+                 font=(SANS, 11), bg=t["bg"], fg=t["sub"]).pack(side="left")
+
+    def _build_settings(self, r, t):
+        """Grouped settings: toggles card, Model, Custom Vocabulary."""
+        tk.Label(r, text="Settings", font=(SERIF, 24, "bold"),
+                 bg=t["bg"], fg=t["ink"], anchor="w").pack(
+                     fill="x", padx=28, pady=(18, 12))
         card = tk.Frame(r, bg=t["card"], highlightbackground=t["edge"],
                         highlightthickness=1)
-        card.pack(fill="x", padx=28, pady=(0, 14))
+        card.pack(fill="x", padx=28)
         self._toggle_row(card, "Cleanup", "Remove um / uh, fix punctuation",
                          self.cleanup)
         tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
         self._toggle_row(card, "Symbol Commands",
-                         "Say at sign, hash tag, new line, full stop", self.symbol_commands)
+                         "Say \u201cat sign Sharad\u201d to get @Sharad",
+                         self.symbol_commands)
         tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
         self._toggle_row(card, "Restore Clipboard",
                          "Put your old clipboard back after paste", self.restore)
-        # model + actions
-        row = tk.Frame(r, bg=t["bg"]); row.pack(fill="x", padx=28)
-        tk.Label(row, text="Model", font=(SERIF, 12, "bold"),
-                 bg=t["bg"], fg=t["sub"]).pack(side="left", padx=(0, 8))
-        # Fixed width sized to the longest option so every label is
-        # fully visible; no fill/expand, so resizing the window does
-        # not stretch the dropdown.
-        box = ttk.Combobox(row, textvariable=self.model_var, values=[MODEL_LABELS[m] for m in MODELS],
+        # Model: fixed-width dropdown sized to the longest option so
+        # every label is fully visible; no fill/expand, so resizing
+        # the window does not stretch it.
+        tk.Label(r, text="Model", font=(SERIF, 13, "bold"),
+                 bg=t["bg"], fg=t["ink"], anchor="w").pack(
+                     fill="x", padx=28, pady=(20, 8))
+        box = ttk.Combobox(r, textvariable=self.model_var,
+                           values=[MODEL_LABELS[m] for m in MODELS],
                            state="readonly",
                            width=max(len(MODEL_LABELS[m]) for m in MODELS),
                            style="AirScript.TCombobox", font=(SANS, 11))
-        box.pack(side="left")
+        box.pack(anchor="w", padx=28)
         box.bind("<<ComboboxSelected>>", lambda e: self._model_changed())
-        # Model download row: selecting a model never downloads it. If it
-        # is not on disk yet, a Download Model button appears here; while
-        # downloading, a progress bar + percent/MB replaces it.
+        # Selecting a model never downloads it. If it is not on disk
+        # yet, a Download Model button appears here; while downloading,
+        # a progress bar + percent/MB replaces it.
         dl = tk.Frame(r, bg=t["bg"]); dl.pack(fill="x", padx=28, pady=(10, 0))
         self._model_state = tk.Label(dl, text="", font=(SANS, 10),
                                      bg=t["bg"], fg=t["sub"], anchor="w")
@@ -455,41 +527,30 @@ class Dictation:
             activebackground=t["accent_dark"], activeforeground="#ffffff",
             relief="flat", bd=0, padx=14, pady=5, cursor="hand2")
         self._refresh_model_row()
-        # custom vocabulary: names/terms Whisper should prefer
-        vocab = tk.Frame(r, bg=t["bg"]); vocab.pack(fill="x", padx=28, pady=(16, 0))
-        tk.Label(vocab, text="Custom Vocabulary", font=(SERIF, 12, "bold"),
-                 bg=t["bg"], fg=t["sub"], anchor="w").pack(fill="x")
-        tk.Label(vocab, text="Names and terms, comma separated — e.g. Harshal, FrameVerse911, Power Automate",
-                 font=(SANS, 9), bg=t["bg"], fg=t["faint"], anchor="w",
-                 wraplength=400, justify="left").pack(fill="x", pady=(2, 6))
-        vocab_row = tk.Frame(vocab, bg=t["bg"]); vocab_row.pack(fill="x")
+        # Custom Vocabulary: names/terms Whisper should prefer
+        tk.Label(r, text="Custom Vocabulary", font=(SERIF, 13, "bold"),
+                 bg=t["bg"], fg=t["ink"], anchor="w").pack(
+                     fill="x", padx=28, pady=(20, 2))
+        tk.Label(r, text="Names and terms, comma separated",
+                 font=(SANS, 10), bg=t["bg"], fg=t["faint"], anchor="w").pack(
+                     fill="x", padx=28, pady=(0, 8))
+        vocab_row = tk.Frame(r, bg=t["bg"])
+        vocab_row.pack(fill="x", padx=28)
         entry = tk.Entry(vocab_row, textvariable=self.vocab_var, font=(SANS, 11),
                          bg=t["card"], fg=t["ink"], insertbackground=t["ink"],
                          relief="flat", bd=0, highlightbackground=t["edge"],
                          highlightthickness=1)
-        entry.pack(side="left", fill="x", expand=True, ipady=6)
+        entry.pack(side="left", fill="x", expand=True, ipady=7)
         entry.bind("<Return>", lambda e: self._vocab_saved())
         entry.bind("<FocusOut>", lambda e: self._vocab_saved(quiet=True))
         tk.Button(vocab_row, text="Save", command=self._vocab_saved,
-                  font=(SERIF, 12, "bold"), bg=t["card"], fg=t["ink"],
-                  activebackground=t["soft"], activeforeground=t["ink"],
-                  relief="flat", bd=0, highlightbackground=t["edge"],
-                  highlightthickness=1, padx=14, pady=5,
+                  font=(SANS, 12, "bold"), bg=t["accent"], fg="#ffffff",
+                  activebackground=t["accent_dark"], activeforeground="#ffffff",
+                  relief="flat", bd=0, padx=22, pady=7,
                   cursor="hand2").pack(side="left", padx=(10, 0))
-        # updates: version + check/install button (public repo, no token)
-        upd = tk.Frame(r, bg=t["bg"]); upd.pack(fill="x", padx=28, pady=(16, 0))
-        tk.Label(upd, text=f"Version build-{APP_BUILD}", font=(SERIF, 12, "bold"),
-                 bg=t["bg"], fg=t["sub"]).pack(side="left")
-        self._update_btn = tk.Button(
-            upd, text="Check for Updates", command=self._update_clicked,
-            font=(SERIF, 12, "bold"), bg=t["card"], fg=t["ink"],
-            activebackground=t["soft"], activeforeground=t["ink"],
-            relief="flat", bd=0, highlightbackground=t["edge"],
-            highlightthickness=1, padx=14, pady=5, cursor="hand2")
-        self._update_btn.pack(side="right")
-        tk.Label(r, textvariable=self.status, wraplength=390,
-                 font=(SANS, 10), bg=t["bg"], fg=t["sub"]).pack(pady=(16, 10), padx=28)
-        r.protocol("WM_DELETE_WINDOW", self._hide)
+        tk.Label(r, textvariable=self.status, wraplength=470, justify="left",
+                 font=(SANS, 10), bg=t["bg"], fg=t["sub"], anchor="w").pack(
+                     fill="x", padx=28, pady=(18, 10))
 
     def _toggle_row(self, parent, title, desc, var, on_flip=None):
         row = tk.Frame(parent, bg=self.t["card"])
@@ -632,9 +693,10 @@ class Dictation:
             elif is_model_downloaded(self.cfg.model, BASE):
                 self._model_btn.pack_forget()
                 self._model_state.configure(
-                    text=f"\u2713 {model_label(self.cfg.model).split(' \u2014')[0]} downloaded")
+                    text=f"{model_label(self.cfg.model).split(' \u2014')[0]} downloaded",
+                    fg="#7ee2a0" if self.theme == "dark" else "#5a8c50")
             else:
-                self._model_state.configure(text="Not downloaded yet")
+                self._model_state.configure(text="Not downloaded yet", fg=self.t["sub"])
                 self._model_btn.pack(side="right")
         except tk.TclError:
             pass
@@ -943,7 +1005,7 @@ class Dictation:
                 self._set(f"{model_label(self.cfg.model)} is not downloaded. "
                           "Open AirScript and press Download Model.")
                 self.root.after(0, self.root.deiconify)
-                self.root.after(0, self._refresh_model_row)
+                self.root.after(0, lambda: self._show_tab("settings"))
                 return None
             self.overlay.show_transcribing("Loading model...")
             self._set(f"Loading {model_label(self.cfg.model)}\u2026")
@@ -1016,14 +1078,14 @@ def main():
         try: cfg.save(CONFIG_PATH)
         except Exception: log.exception("could not write default config")
     _register_bundled_fonts()
-    root = tk.Tk(); root.title("AirScript"); root.geometry("560x940")
+    root = tk.Tk(); root.title("AirScript"); root.geometry("560x820")
     try:
         from tkinter import font as tkfont
         if "Lora" not in tkfont.families(root):
             SERIF = "Georgia"
     except Exception:
         pass
-    root.minsize(540, 900)
+    root.minsize(540, 780)
     Dictation(root, cfg); root.mainloop()
 
 if __name__ == "__main__":

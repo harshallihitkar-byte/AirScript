@@ -95,3 +95,11 @@ from the settings card.
 Build 17: theme toggle is design I, Serif Words -- letter-spaced
 LIGHT / DARK in serif small caps at the top right, selected side
 underlined in the accent colour, no "Theme" word and no sun/moon icons.
+
+Build 18: Home / Settings tabs (settings-tab preview). Home is clean
+-- medallion, hotkey chips, Record Shortcut, Ready status, version +
+Check for Updates footer. Settings groups the Cleanup / Symbol
+Commands / Restore Clipboard toggles in a card, then Model (fixed-width
+dropdown, Download Model + progress) and Custom Vocabulary. LIGHT/DARK
+serif toggle stays top right on both tabs; dictating with a model that
+is not downloaded opens Settings at the Download Model button.
