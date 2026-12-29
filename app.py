@@ -77,23 +77,6 @@ def _canonical_hotkey(keys):
         return None
     return hotkey
 
-# Foreground/focus window classes that are definitely not a text target,
-# and focus classes that definitely are one (Windows class names).
-_NO_TARGET_FG = {"progman", "workerw", "shell_traywnd", "cabinetwclass", "#32769"}
-_TEXT_FOCUS_HINTS = ("edit", "richedit", "scintilla", "textbox", "document")
-
-def _classify_target(fg_class, focus_class, same_process=False):
-    """'text' (confident text field), 'none' (no paste target: desktop,
-    taskbar, Explorer, or AirScript itself), else 'unknown'."""
-    if same_process or not fg_class:
-        return "none"
-    if fg_class.strip().lower() in _NO_TARGET_FG:
-        return "none"
-    focus = (focus_class or "").strip().lower()
-    if any(hint in focus for hint in _TEXT_FOCUS_HINTS):
-        return "text"
-    return "unknown"
-
 
 class Overlay:
     """Always-on-top floating pill, bottom-centre: small 132x34,
@@ -251,7 +234,6 @@ class Dictation:
         self._capture_pressed, self._capture_peak = set(), set()
         self._capture_timeout_id = None
         self._capture_btn = None
-        self._target_at_start = "unknown"
         self.hotkey_var = tk.StringVar(value=cfg.hotkey)
         self.tray = None
         self.overlay = Overlay(root, self.theme)
@@ -337,9 +319,7 @@ class Dictation:
                          self.cleanup)
         tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
         self._toggle_row(card, "Restore clipboard",
-                         "Old clipboard back after pasting into a text field; "
-                         "dictated text is kept if there is no paste target",
-                         self.restore)
+                         "Put your old clipboard back after paste", self.restore)
         tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
         self._toggle_row(card, "Dark mode", "Dark Glass Blue theme", self.dark,
                          on_flip=self._theme_changed)
@@ -577,7 +557,6 @@ class Dictation:
 
     def _start_recording(self):
         self.recording, self.frames = True, []
-        self._target_at_start = self._target_state()  # before pill shows
         self.overlay.show_listening()
         self._set("● Recording... release to transcribe")
         threading.Thread(target=self._record, daemon=True).start()
@@ -627,15 +606,8 @@ class Dictation:
             if self.cleanup.get(): text = clean_text(text)
             if not text:
                 self._set("Heard nothing, try again."); return
-            outcome = self._paste(text)
-            if outcome == "copied":
-                self._set("Copied to clipboard \u2014 click a text box and "
-                          f"press Ctrl+V: {text[:60]}")
-            elif outcome == "pasted-kept":
-                self._set(f"Pasted and kept on clipboard (Ctrl+V again if "
-                          f"needed): {text[:60]}")
-            else:
-                self._set(f"Pasted: {text[:80]}")
+            self._paste(text)
+            self._set(f"Pasted: {text[:80]}")
         except Exception:
             log.exception("transcribe/paste failed")
             self._set("Error — see airscript.log")
@@ -643,69 +615,19 @@ class Dictation:
             self.frames, self.busy = [], False
             self.overlay.hide()
 
-    def _target_state(self):
-        """Is there a paste target right now? 'text' / 'none' / 'unknown'.
-        Windows only; elsewhere 'unknown' (paste, but keep the text)."""
-        if sys.platform != "win32":
-            return "unknown"
-        try:
-            import ctypes
-            from ctypes import wintypes
-            user32 = ctypes.windll.user32
-            hwnd = user32.GetForegroundWindow()
-            if not hwnd:
-                return _classify_target("", "")
-            def class_of(h):
-                buf = ctypes.create_unicode_buffer(256)
-                user32.GetClassNameW(h, buf, 256)
-                return buf.value
-            pid = wintypes.DWORD(0)
-            thread_id = user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            focus_class = ""
-            class RECT(ctypes.Structure):
-                _fields_ = [(n, ctypes.c_long) for n in ("left", "top", "right", "bottom")]
-            class GUITHREADINFO(ctypes.Structure):
-                _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD),
-                            ("hwndActive", wintypes.HWND), ("hwndFocus", wintypes.HWND),
-                            ("hwndCapture", wintypes.HWND), ("hwndMenuOwner", wintypes.HWND),
-                            ("hwndMoveSize", wintypes.HWND), ("hwndCaret", wintypes.HWND),
-                            ("rcCaret", RECT)]
-            info = GUITHREADINFO()
-            info.cbSize = ctypes.sizeof(GUITHREADINFO)
-            if thread_id and user32.GetGUIThreadInfo(thread_id, ctypes.byref(info)) \
-                    and info.hwndFocus:
-                focus_class = class_of(info.hwndFocus)
-            return _classify_target(class_of(hwnd), focus_class,
-                                    same_process=(pid.value == os.getpid()))
-        except Exception:
-            log.exception("paste-target check failed")
-            return "unknown"
-
     def _paste(self, text):
-        """Paste at cursor when there is a target; ALWAYS leave the text on
-        the clipboard unless it confidently landed in a text field and
-        Restore clipboard is on -- so manual Ctrl+V always works if
-        nothing was selected. Returns pasted / pasted-kept / copied."""
         import pyperclip, keyboard
-        state = self._target_state()
-        if state == "none" and self._target_at_start in ("text", "unknown"):
-            # Pill may have taken foreground; a target existed at start.
-            state = "unknown"
         old = None
-        if self.restore.get() and state == "text":
+        if self.restore.get():
             try: old = pyperclip.paste()
             except Exception: old = None
         pyperclip.copy(text + " ")
-        if state == "none":
-            return "copied"  # no Ctrl+V into desktop/AirScript; text kept
         time.sleep(0.05)
         keyboard.send("ctrl+v")
         if old is not None:
             time.sleep(0.35)  # let target app read clipboard before restoring
             try: pyperclip.copy(old)
             except Exception: log.exception("clipboard restore failed")
-            return "pasted"
-        return "pasted-kept"
 
 def main():
     cfg = Config.load(CONFIG_PATH)
