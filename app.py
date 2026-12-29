@@ -412,10 +412,14 @@ class Dictation:
         row = tk.Frame(r, bg=t["bg"]); row.pack(fill="x", padx=28)
         tk.Label(row, text="Model", font=(SERIF, 12, "bold"),
                  bg=t["bg"], fg=t["sub"]).pack(side="left", padx=(0, 8))
+        # Fixed width sized to the longest option so every label is
+        # fully visible; no fill/expand, so resizing the window does
+        # not stretch the dropdown.
         box = ttk.Combobox(row, textvariable=self.model_var, values=[MODEL_LABELS[m] for m in MODELS],
-                           state="readonly", width=36, style="AirScript.TCombobox",
-                           font=(SANS, 11))
-        box.pack(side="left", fill="x", expand=True)
+                           state="readonly",
+                           width=max(len(MODEL_LABELS[m]) for m in MODELS),
+                           style="AirScript.TCombobox", font=(SANS, 11))
+        box.pack(side="left")
         box.bind("<<ComboboxSelected>>", lambda e: self._model_changed())
         # Model download row: selecting a model never downloads it. If it
         # is not on disk yet, a Download Model button appears here; while
@@ -994,14 +998,14 @@ def main():
         try: cfg.save(CONFIG_PATH)
         except Exception: log.exception("could not write default config")
     _register_bundled_fonts()
-    root = tk.Tk(); root.title("AirScript"); root.geometry("460x980")
+    root = tk.Tk(); root.title("AirScript"); root.geometry("560x980")
     try:
         from tkinter import font as tkfont
         if "Lora" not in tkfont.families(root):
             SERIF = "Georgia"
     except Exception:
         pass
-    root.minsize(440, 940)
+    root.minsize(540, 940)
     Dictation(root, cfg); root.mainloop()
 
 if __name__ == "__main__":
