@@ -88,11 +88,12 @@ def _logo_image(theme="dark", size=256):
 
     Same drawing as the Home tab logo, in the theme's colours:
     soft disc, accent ring, filled mic capsule, arc, stem and base.
-    Rendered at 4x and downscaled so small title-bar sizes stay smooth.
+    Rendered at 8x with a size-aware ring so the circle stays
+    continuous (not dotted) even at 16px title-bar size.
     """
     from PIL import Image, ImageDraw
     t = THEMES[theme if theme in THEMES else "dark"]
-    ss = 4
+    ss = 8
     img = Image.new("RGBA", (size * ss, size * ss), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     k = size * ss / 100.0  # Home logo canvas is 100x100
@@ -100,13 +101,23 @@ def _logo_image(theme="dark", size=256):
         return [x0 * k, y0 * k, x1 * k, y1 * k]
     soft = _hex_rgb(t["soft"]) + (255,)
     accent = _hex_rgb(t["accent"]) + (255,)
-    d.ellipse(box(1, 1, 99, 99), fill=soft, outline=accent,
-              width=max(1, round(1.5 * k)))
+    # The Home ring is 1 unit on a 100-unit canvas. At title-bar size
+    # (16px) that is a fraction of a pixel and downscaling breaks it
+    # into dots, so icon renders use a size-aware ring: at least
+    # ~1px at the final size, always one continuous circle.
+    ring = max(2.0, 96.0 / size)
+    stroke = max(4.0, 72.0 / size)
+    inset = ring / 2
+    d.ellipse(box(1, 1, 99, 99), fill=soft)
+    d.ellipse(box(1 + inset, 1 + inset, 99 - inset, 99 - inset),
+              outline=accent, width=max(1, round(ring * k)))
     d.rounded_rectangle(box(40, 20, 60, 56), radius=10 * k, fill=accent)
     d.arc(box(29, 34, 71, 76), start=0, end=180, fill=accent,
-          width=max(1, round(4 * k)))
-    d.line(box(50, 76, 50, 88), fill=accent, width=max(1, round(4 * k)))
-    d.line(box(36, 88, 64, 88), fill=accent, width=max(1, round(4 * k)))
+          width=max(1, round(stroke * k)))
+    d.line(box(50, 76, 50, 88), fill=accent,
+           width=max(1, round(stroke * k)))
+    d.line(box(36, 88, 64, 88), fill=accent,
+           width=max(1, round(stroke * k)))
     return img.resize((size, size), Image.LANCZOS)
 
 def _apply_titlebar_theme(root, theme):
@@ -386,7 +397,6 @@ class Dictation:
         self._model_picker = self._model_picker_text = None
         self._model_popup = None
         self._content = None  # centred fixed-size design block
-        self.vocab_var = tk.StringVar(value=getattr(cfg, "custom_vocabulary", ""))
         self.home_vocab_var = tk.StringVar(value="")
         self.vocab_feedback = tk.StringVar(value="")
         self._vocab_feedback_ok = True
@@ -582,9 +592,13 @@ class Dictation:
         """
         try:
             from PIL import ImageTk
-            self._window_icon = ImageTk.PhotoImage(
-                _logo_image(self.theme, 256))
-            self.root.iconphoto(True, self._window_icon)
+            # Hand Windows every size it needs, each rendered with
+            # its own continuous ring, instead of letting it shrink
+            # one 256px image down to a dotted 16px title-bar icon.
+            self._window_icon = [
+                ImageTk.PhotoImage(_logo_image(self.theme, n))
+                for n in (16, 24, 32, 48, 64, 128, 256)]
+            self.root.iconphoto(True, *self._window_icon)
         except Exception:
             log.exception("window icon failed")
         _apply_titlebar_theme(self.root, self.theme)
@@ -695,7 +709,10 @@ class Dictation:
             bg=t["card"], fg="#4c8a4c" if self._vocab_feedback_ok
             else t["accent_dark"], bd=0, padx=0, pady=0)
         self._vocab_feedback_label.place(x=76, y=626)
-        # Footer: line + version left, updates right (inset 48).
+        self._build_footer(r, t)
+
+    def _build_footer(self, r, t):
+        """Footer: line + version left, updates right (inset 48)."""
         foot = self._canvas(r, 0, 682, self.WIN_W, 60)
         foot.create_line(48, 0, 662, 0, fill=t["edge"], width=1)
         self._label(r, 48, 704, f"Version {APP_VERSION}",
@@ -710,7 +727,7 @@ class Dictation:
         self._update_btn.bind("<Button-1>", lambda e: self._update_clicked())
 
     def _build_settings(self, r, t):
-        """Grouped settings, exactly as the preview (no footer here)."""
+        """Grouped settings (Custom Vocabulary lives only on Home)."""
         self._label(r, 48, 112, "Settings", (SERIF, 26, "bold"), t["ink"])
         card = self._canvas(r, 48, 172, 614, 252)
         card.configure(bg=t["bg"])
@@ -755,24 +772,8 @@ class Dictation:
             self._download_model_clicked)
         self._model_btn.place_forget()
         self._refresh_model_row()
-        # Custom Vocabulary: rounded entry + gold Save, as previewed.
-        self._label(r, 48, 606, "Custom Vocabulary", (SERIF, 14, "bold"),
-                    t["ink"])
-        self._label(r, 48, 636, "Names and terms, comma separated",
-                    (SANS, 11), t["sub"])
-        entry_bg = self._canvas(r, 48, 668, 502, 50)
-        self._rounded(entry_bg, 1, 1, 501, 49, 10, fill=t["bg"],
-                      outline=t["edge"], width=1)
-        entry = tk.Entry(r, textvariable=self.vocab_var, font=(SANS, 12),
-                         bg=t["bg"], fg=t["ink"],
-                         insertbackground=t["ink"], relief="flat", bd=0,
-                         highlightthickness=0)
-        entry.place(x=66, y=682, width=466, height=24)
-        entry.bind("<Return>", lambda e: self._vocab_saved())
-        entry.bind("<FocusOut>", lambda e: self._vocab_saved(quiet=True))
-        self._rounded_button(r, 566, 668, 96, 50, 10, "Save",
-                             (SANS_MED, 12), t["accent"], t["accent"],
-                             "#ffffff", self._vocab_saved)
+        # No Custom Vocabulary here (Home only); footer balances page.
+        self._build_footer(r, t)
 
     def _open_model_popup(self):
         self._close_model_popup()
@@ -1063,24 +1064,11 @@ class Dictation:
             self._set("Model download failed \u2014 check internet and "
                       "press Download Model again.")
 
-    def _vocab_saved(self, quiet=False):
-        terms = normalize_vocabulary(self.vocab_var.get())
-        value = ", ".join(terms)
-        changed = value != getattr(self.cfg, "custom_vocabulary", "")
-        self.cfg.custom_vocabulary = value
-        self.vocab_var.set(value)
-        if changed:
-            self._save_cfg()
-            log.info("custom vocabulary saved (%d terms)", len(terms))
-        if not quiet:
-            self._set(f"Custom vocabulary saved ({len(terms)} terms)." if terms
-                      else "Custom vocabulary cleared.")
-
     def _home_vocab_add(self):
         """Quick-add from Home: confirmation names the word clearly;
         adding the same word again says it is already added. No list
-        of saved words is shown on Home (Settings keeps the full
-        editable field for removing terms)."""
+        of saved words is shown, and Custom Vocabulary lives only
+        here on Home (not in Settings)."""
         entered = self.home_vocab_var.get().strip()
         if not entered or entered == "Type a word \u2014 e.g. AirScript":
             self._vocab_feedback_ok = False
@@ -1091,7 +1079,6 @@ class Dictation:
             getattr(self.cfg, "custom_vocabulary", ""), entered)
         if added:
             self.cfg.custom_vocabulary = value
-            self.vocab_var.set(value)
             self._save_cfg()
             log.info("custom vocabulary added from Home: %s", added)
         self.home_vocab_var.set("")
@@ -1104,8 +1091,7 @@ class Dictation:
                          + (" is already added" if len(duplicates) == 1
                             else " are already added"))
         if not parts:
-            parts.append("Vocabulary is full (50 terms) \u2014 remove one "
-                         "in Settings first.")
+            parts.append("Vocabulary is full (50 terms).")
         self._vocab_feedback_ok = bool(added) and not duplicates
         self.vocab_feedback.set(" \u00b7 ".join(parts))
         self._refresh_vocab_feedback()

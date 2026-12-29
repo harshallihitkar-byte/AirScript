@@ -92,7 +92,7 @@ def download_percent(done, total):
 # VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. At a year
 # change, set VERSION_YEAR to the new year and VERSION_FIRST_BUILD to
 # that year's first build number before pushing it.
-APP_BUILD = 23
+APP_BUILD = 24
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 

@@ -32,11 +32,11 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 
 Home has a **Custom Vocabulary** quick-add card (type a word, press
 **Add**; the confirmation names the word, and adding it again says it
-is already added -- saved words are not listed on Home). Settings has
+is already added -- saved words are not listed, and Custom Vocabulary
+lives only on Home, not in Settings). Settings has
 Cleanup / Symbol Commands / Restore Clipboard toggles, a
 LIGHT / DARK serif theme toggle at the top right, a model picker
-(Swift Mini / Swift / Prime / Prime Max / Ultra, with size and speed notes), a
-**Custom Vocabulary** field (names/terms Whisper should prefer) and a
+(Swift Mini / Swift / Prime / Prime Max / Ultra, with size and speed notes) and a
 **Record Shortcut** button to capture a new hotkey -- all applied
 live and saved to config, no restart needed. Leading/trailing silence is
 trimmed before transcription, English is locked, beam size 3 + VAD filter
@@ -150,3 +150,10 @@ the window icon (title bar top-left, taskbar, Alt-Tab, tray) is the
 same mic medallion as the Home tab, recoloured per theme. The exe
 file icon is generated from the same medallion at build time in
 AirScript.spec.
+
+Version 2026.04 (internal build 24): the top-left window / tray / exe
+logo ring is now one continuous circle at every size (it looked
+dotted at 16px title-bar size because the hairline ring downscaled
+to a fraction of a pixel; each icon size is now drawn with a
+size-aware ring, matching the Home medallion). Custom Vocabulary was
+removed from the Settings tab -- it lives only on Home.
