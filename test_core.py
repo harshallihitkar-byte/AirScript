@@ -89,7 +89,7 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(updater.parse_build_number("build-7"), 7)
         self.assertIsNone(updater.parse_build_number("v1.0"))
         self.assertIsNone(updater.parse_build_number(None))
-        self.assertGreaterEqual(APP_BUILD, 8)
+        self.assertGreaterEqual(APP_BUILD, 9)
     def test_select_asset(self):
         rel = {"assets": [{"name": "other.zip"}, {"name": updater.ASSET_NAME, "url": "u"}]}
         self.assertEqual(updater.select_asset(rel)["url"], "u")
@@ -118,6 +118,12 @@ class TestUpdater(unittest.TestCase):
         self.assertIn("config.json", script)
         self.assertIn("1234", script)
         self.assertIn("Start-Process", script)
+        # regression: robocopy defaults retry locked files ~forever, and
+        # may skip "same" files; installer must force-copy, cap retries,
+        # kill leftover exact-path processes, verify exe hash, and log.
+        for needle in ("/R:2", "/W:1", "/IS", "/IT", "Get-FileHash",
+                       "Stop-Process", "airscript-update.log"):
+            self.assertIn(needle, script)
     def test_old_config_with_token_key_still_loads(self):
         # build-7 configs may carry a github_token key; it is ignored now
         with tempfile.TemporaryDirectory() as d:

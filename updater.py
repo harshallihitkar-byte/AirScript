@@ -125,44 +125,86 @@ def stage_zip(zip_path, staging_dir):
     return staging_dir
 
 
+def _ps_quote(value):
+    """Single-quote a path for PowerShell (double embedded quotes)."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def build_install_script(base_dir, staging_dir, current_build, pid):
     """PowerShell script run AFTER AirScript exits (exe is locked while
-    running): wait for pid, back up current folder, copy new files over,
-    restore preserved config/log, restart, clean staging.
-    Returns (script_text, backup_dir)."""
+    running): wait/kill leftover processes at the exact install path,
+    back up, force-copy new files, verify the installed exe hash matches
+    the staged exe, restore preserved config/log, restart, clean staging.
+    Returns (script_text, backup_dir).
+
+    Build-7/8 bug (install loop): robocopy defaults retry locked files
+    1,000,000 times at 30s intervals and may skip files it judges "same",
+    so a still-running/tray AirScript (or same-size exe) made the hidden
+    installer hang or silently keep the old build, with no log. Hence
+    /R:2 /W:1 /IS /IT, exact-path process kill, hash verification, and a
+    log at %TEMP%\airscript-update.log.
+    """
     backup_dir = f"{base_dir}.backup-build{current_build}"
-    preserve = ", ".join(f"'{name}'" for name in PRESERVE)
+    preserve = ", ".join(_ps_quote(name) for name in PRESERVE)
     script = f"""$ErrorActionPreference = 'Continue'
-$base = '{base_dir}'
-$staging = '{staging_dir}'
-$backup = '{backup_dir}'
+$base = {_ps_quote(base_dir)}
+$staging = {_ps_quote(staging_dir)}
+$backup = {_ps_quote(backup_dir)}
 $preserve = @({preserve})
-# wait for AirScript to exit so its exe is unlocked
-for ($i = 0; $i -lt 120; $i++) {{
+$log = Join-Path $env:TEMP 'airscript-update.log'
+function Log($m) {{ "$(Get-Date -Format o) $m" | Out-File $log -Append -Encoding utf8 }}
+Log "installer start base=$base staging=$staging pid={int(pid)}"
+# wait briefly for AirScript to exit so its exe/DLLs unlock, then kill
+# any leftover process running from this exact install path (tray copy)
+for ($i = 0; $i -lt 30; $i++) {{
   if (-not (Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue)) {{ break }}
   Start-Sleep -Milliseconds 500
 }}
-Start-Sleep -Milliseconds 500
+$exePath = Join-Path $base 'AirScript.exe'
+Get-Process -Name 'AirScript' -ErrorAction SilentlyContinue | Where-Object {{
+  try {{ $_.Path -eq $exePath }} catch {{ $false }}
+}} | ForEach-Object {{ Log "killing leftover pid=$($_.Id)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }}
+Start-Sleep -Milliseconds 800
 # save user files, then back up the whole current install
 $saved = @{{}}
 foreach ($name in $preserve) {{
   $p = Join-Path $base $name
   if (Test-Path $p) {{ $saved[$name] = [IO.File]::ReadAllBytes($p) }}
 }}
-if (Test-Path $backup) {{ Remove-Item $backup -Recurse -Force }}
-robocopy $base $backup /E /NFL /NDL /NJH /NJS | Out-Null
-# install new build over the top
-robocopy $staging $base /E /NFL /NDL /NJH /NJS | Out-Null
-if ($LASTEXITCODE -ge 8) {{
-  # copy failed: roll back from backup
-  robocopy $backup $base /E /NFL /NDL /NJH /NJS | Out-Null
+if (Test-Path $backup) {{ Remove-Item $backup -Recurse -Force -ErrorAction SilentlyContinue }}
+robocopy $base $backup /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> $log 2>&1
+Log "backup robocopy exit=$LASTEXITCODE"
+# install new build over the top: /IS /IT force-copy same/tweaked files
+robocopy $staging $base /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> $log 2>&1
+$copyCode = $LASTEXITCODE
+Log "install robocopy exit=$copyCode"
+# verify: installed exe must byte-match the staged exe (it embeds the
+# build number, so a match proves the new version actually landed)
+$stagedHash = (Get-FileHash (Join-Path $staging 'AirScript.exe') -Algorithm SHA256).Hash
+$installedHash = (Get-FileHash $exePath -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
+if ($copyCode -ge 8 -or $installedHash -ne $stagedHash) {{
+  Log "verify failed (copy=$copyCode hash match=$($installedHash -eq $stagedHash)); retrying with Copy-Item"
+  Get-Process -Name 'AirScript' -ErrorAction SilentlyContinue | Where-Object {{
+    try {{ $_.Path -eq $exePath }} catch {{ $false }}
+  }} | ForEach-Object {{ Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }}
+  Start-Sleep -Milliseconds 500
+  Copy-Item (Join-Path $staging '*') $base -Recurse -Force -ErrorAction Continue
+  $installedHash = (Get-FileHash $exePath -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
+}}
+if ($installedHash -ne $stagedHash) {{
+  Log "install FAILED, rolling back from $backup"
+  robocopy $backup $base /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> $log 2>&1
+  Log "rollback robocopy exit=$LASTEXITCODE"
+}} else {{
+  Log "install verified: exe hash matches staged build"
 }}
 # restore preserved user files (config incl. vocabulary, log)
 foreach ($name in $saved.Keys) {{
   [IO.File]::WriteAllBytes((Join-Path $base $name), $saved[$name])
 }}
 Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
-Start-Process (Join-Path $base 'AirScript.exe') -WorkingDirectory $base
+Log "restarting $exePath"
+Start-Process $exePath -WorkingDirectory $base
 """
     return script, backup_dir
 
@@ -176,10 +218,10 @@ def launch_installer(base_dir, staging_dir, current_build):
         base_dir, staging_dir, current_build, os.getpid())
     fd, script_path = tempfile.mkstemp(prefix="airscript-update-",
                                        suffix=".ps1")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
+    with os.fdopen(fd, "w", encoding="utf-8-sig") as f:
         f.write(script)
     subprocess.Popen(
-        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
          "-WindowStyle", "Hidden", "-File", script_path],
         creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         | getattr(subprocess, "DETACHED_PROCESS", 0),

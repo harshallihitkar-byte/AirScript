@@ -67,3 +67,6 @@ then restarts AirScript.
 
 The repo is public, so no token is needed for updates. Manual
 unzip-and-replace always still works.
+
+
+Build 9: fixed auto-update install loop (force-copy with capped robocopy retries, kill leftover AirScript processes at the install path, verify installed exe hash against the staged exe, log to %TEMP%\airscript-update.log, hard-exit before install so exe/DLLs unlock). Note: build-7/8 installs have the old installer, so updating TO build-9 may need one manual unzip-replace; build-9 onward auto-updates with the fixed installer.

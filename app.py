@@ -645,7 +645,7 @@ class Dictation:
             self._set(f"Installing build-{info['build']}; AirScript will "
                       f"restart. Backup: {backup}")
             log.info("update installer launched, backup=%s", backup)
-            self.root.after(800, self._quit)  # script waits for exit
+            self.root.after(800, self._quit_for_update)  # hard exit unlocks exe/DLLs
         except updater.UpdateError as e:
             log.exception("update failed")
             self._set(str(e))
@@ -659,6 +659,19 @@ class Dictation:
     def _hide(self):
         if self.tray: self.root.withdraw()
         else: self._set("Tray unavailable; window stays open.")
+
+    def _quit_for_update(self):
+        # root.destroy() alone can leave keyboard/tray threads (and the
+        # single-instance mutex + loaded DLLs) alive, so the installer
+        # cannot replace AirScript.exe. Hard-exit: installer is detached.
+        log.info("quit for update")
+        try:
+            if self.tray: self.tray.stop()
+        except Exception: pass
+        try:
+            for h in logging.getLogger().handlers: h.flush()
+        except Exception: pass
+        os._exit(0)
 
     def _quit(self):
         log.info("quit")
