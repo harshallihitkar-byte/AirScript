@@ -1,5 +1,5 @@
 """AirScript core: pure-stdlib config + text cleanup (unit-testable anywhere)."""
-import json, os, re
+import json, math, os, re
 from dataclasses import dataclass, asdict
 
 MODELS = ("tiny", "base", "small", "medium", "large-v3")
@@ -34,6 +34,7 @@ class Config:
     restore_clipboard: bool = True
     sample_rate: int = 16000
     min_seconds: float = 0.3
+    custom_vocabulary: str = ""
 
     def validate(self):
         parse_hotkey(self.hotkey)
@@ -45,6 +46,10 @@ class Config:
             raise ValueError("sample_rate must be 8000/16000/32000/48000")
         if not (0 < float(self.min_seconds) <= 5):
             raise ValueError("min_seconds must be between 0 and 5")
+        if not isinstance(self.custom_vocabulary, str):
+            raise ValueError("custom_vocabulary must be text")
+        # Normalise once so saved config and prompt always agree.
+        self.custom_vocabulary = ", ".join(normalize_vocabulary(self.custom_vocabulary))
         return self
 
     @classmethod
@@ -82,3 +87,78 @@ def clean_text(text):
         if t[-1] not in ".!?":
             t += "."
     return t
+
+
+def normalize_vocabulary(value):
+    """Comma/semicolon/newline separated names -> clean, de-duplicated list.
+    Caps keep the Whisper prompt short enough to help, not distract."""
+    terms, seen = [], set()
+    for raw in re.split(r"[,;\n]+", str(value or "")):
+        term = re.sub(r"\s+", " ", raw).strip(" \t\r\n\"'")
+        if not term or len(term) > 60:
+            continue
+        key = term.casefold()
+        if key in seen:
+            continue
+        seen.add(key); terms.append(term)
+        if len(terms) >= 50:
+            break
+    return terms
+
+def vocabulary_prompt(value):
+    terms = normalize_vocabulary(value)
+    if not terms:
+        return None
+    return "English dictation. Vocabulary: " + ", ".join(terms) + "."
+
+def transcribe_options(custom_vocabulary="", supports_hotwords=False):
+    """Safe faster-whisper options: English locked, beam 3 (faster than
+    default 5 with negligible dictation loss), Silero VAD on, and no
+    conditioning on previous text (avoids repeats/hallucination drift)."""
+    options = {
+        "language": "en",
+        "beam_size": 3,
+        "vad_filter": True,
+        "vad_parameters": {
+            "threshold": 0.5,
+            "min_speech_duration_ms": 100,
+            "min_silence_duration_ms": 300,
+            "speech_pad_ms": 200,
+        },
+        "condition_on_previous_text": False,
+    }
+    prompt = vocabulary_prompt(custom_vocabulary)
+    if prompt:
+        options["initial_prompt"] = prompt
+        if supports_hotwords:
+            options["hotwords"] = ", ".join(normalize_vocabulary(custom_vocabulary))
+    return options
+
+def trim_silence(audio, sample_rate=16000, frame_ms=20, pad_ms=150):
+    """Trim leading/trailing silence by frame RMS, keeping padding so soft
+    first/last consonants survive. Works on lists and numpy arrays without
+    importing numpy. If no frame clears the adaptive threshold, returns the
+    audio unchanged and lets faster-whisper VAD make the final call."""
+    n = len(audio)
+    if n == 0 or sample_rate <= 0:
+        return audio
+    frame = max(1, int(sample_rate * frame_ms / 1000))
+    rms = []
+    for start in range(0, n, frame):
+        chunk = audio[start:start + frame]
+        if len(chunk) == 0:
+            continue
+        rms.append(math.sqrt(sum(float(x) * float(x) for x in chunk) / len(chunk)))
+    if not rms:
+        return audio
+    peak = max(rms)
+    if peak <= 0:
+        return audio
+    threshold = min(0.015, max(0.0015, peak * 0.05))
+    active = [i for i, value in enumerate(rms) if value >= threshold]
+    if not active:
+        return audio
+    pad = int(sample_rate * pad_ms / 1000)
+    start = max(0, active[0] * frame - pad)
+    end = min(n, (active[-1] + 1) * frame + pad)
+    return audio[start:end]

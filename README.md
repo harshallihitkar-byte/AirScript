@@ -8,7 +8,7 @@ No account, no cloud, no word limit. Local Whisper (faster-whisper, **small** de
 2. Double-click **`install.bat`** (one time).
 3. Double-click **`run.bat`**.
 4. Click where you want text, hold **Ctrl+Alt** (either order), speak, release
-   either key. A small glass waveform pill at the bottom centre confirms
+   either key. A small solid waveform pill at the bottom centre confirms
    it while held / transcribing, then hides and text is pasted.
    First dictation downloads the model (~500 MB for small), then fully offline.
    ~1–3 s wait for 10 s speech on CPU; RAM ~1–2 GB.
@@ -27,10 +27,15 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `cleanup` | `true` | Remove um/uh, fix capitals/punctuation (local rules) |
 | `restore_clipboard` | `true` | Put your old clipboard back after pasting |
 | `min_seconds` | `0.3` | Ignore taps shorter than this |
+| `custom_vocabulary` | `""` | Names/terms to prefer, comma separated (also editable in app) |
 
-Window has Cleanup / Restore / Dark-mode toggles, a model picker and a
+Window has Cleanup / Restore / Dark-mode toggles, a model picker, a
+**Custom vocabulary** field (names/terms Whisper should prefer) and a
 hotkey picker (preset dropdown or **Press keys…** capture) -- all applied
-live and saved to config, no restart needed.
+live and saved to config, no restart needed. Leading/trailing silence is
+trimmed before transcription, English is locked, beam size 3 + VAD filter
+keep it fast; opening AirScript twice focuses the running copy instead of
+creating a second tray icon.
 **Hide to tray** / closing the window minimises to the system tray; tray icon
 shows status, right-click to show/quit. Errors go to **`airscript.log`**.
 

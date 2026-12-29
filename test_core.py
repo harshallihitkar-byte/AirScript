@@ -1,5 +1,6 @@
 import json, os, tempfile, unittest
-from core import Config, clean_text, parse_hotkey
+from core import (Config, clean_text, normalize_vocabulary, parse_hotkey,
+                  transcribe_options, trim_silence, vocabulary_prompt)
 
 class TestClean(unittest.TestCase):
     def test_fillers_and_punct(self):
@@ -46,6 +47,40 @@ class TestConfig(unittest.TestCase):
             self.assertEqual(Config.load(p).model, "tiny")
     def test_invalid_model_rejected_on_save(self):
         with self.assertRaises(ValueError): Config(model="huge").validate()
+
+
+class TestVocabulary(unittest.TestCase):
+    def test_normalize_dedupe(self):
+        self.assertEqual(normalize_vocabulary(" Harshal, frameverse911; Harshal\nPower Automate "),
+                         ["Harshal", "frameverse911", "Power Automate"])
+    def test_prompt_and_options(self):
+        self.assertIn("Harshal", vocabulary_prompt("Harshal"))
+        self.assertIsNone(vocabulary_prompt(""))
+        o = transcribe_options("Harshal, Bikham", supports_hotwords=True)
+        self.assertEqual(o["language"], "en"); self.assertEqual(o["beam_size"], 3)
+        self.assertTrue(o["vad_filter"]); self.assertFalse(o["condition_on_previous_text"])
+        self.assertEqual(o["hotwords"], "Harshal, Bikham")
+        self.assertNotIn("hotwords", transcribe_options("Harshal"))
+        self.assertNotIn("initial_prompt", transcribe_options(""))
+    def test_config_vocab_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "config.json")
+            Config(custom_vocabulary="Harshal, Harshal, Bikham").save(p)
+            self.assertEqual(Config.load(p).custom_vocabulary, "Harshal, Bikham")
+
+class TestTrimSilence(unittest.TestCase):
+    def test_trims_leading_trailing(self):
+        sr = 16000
+        audio = [0.0]*sr + [0.2]*sr + [0.0]*sr
+        trimmed = trim_silence(audio, sr)
+        self.assertLess(len(trimmed), len(audio))
+        self.assertGreaterEqual(len(trimmed), sr)          # speech kept
+        self.assertLess(len(trimmed), sr + sr//2)          # most silence gone
+    def test_silence_unchanged_for_vad(self):
+        audio = [0.0]*16000
+        self.assertEqual(len(trim_silence(audio, 16000)), 16000)
+    def test_empty(self):
+        self.assertEqual(trim_silence([], 16000), [])
 
 if __name__ == "__main__":
     unittest.main()

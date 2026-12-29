@@ -1,1 +1,10 @@
-{"cleanup":true,"hotkey":"ctrl+alt","language":"en","min_seconds":0.3,"model":"small","restore_clipboard":true,"sample_rate":16000}
+{
+  "hotkey": "ctrl+alt",
+  "model": "small",
+  "language": "en",
+  "cleanup": true,
+  "restore_clipboard": true,
+  "sample_rate": 16000,
+  "min_seconds": 0.3,
+  "custom_vocabulary": ""
+}

@@ -5,7 +5,8 @@ Config: config.json beside this file. Log: airscript.log beside this file.
 import json, logging, math, os, queue, sys, threading, time, tkinter as tk
 from tkinter import ttk
 
-from core import Config, clean_text, parse_hotkey, MODELS
+from core import (Config, clean_text, normalize_vocabulary, parse_hotkey,
+                  transcribe_options, trim_silence, MODELS)
 
 BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 CONFIG_PATH = os.path.join(BASE, "config.json")
@@ -105,6 +106,43 @@ def _canonical_hotkey(keys):
     except ValueError:
         return None
     return hotkey
+
+
+_SINGLE_INSTANCE_HANDLE = None
+
+def _acquire_single_instance():
+    """Windows named mutex: second launch focuses the first window and
+    exits instead of creating another tray icon / hotkey listener.
+    Returns True if this process may run. Non-Windows always may."""
+    global _SINGLE_INSTANCE_HANDLE
+    if sys.platform != "win32":
+        return True
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.CreateMutexW(None, False, "Local\\AirScriptSingleInstance")
+        if not handle:
+            return True  # never block dictation on a mutex API failure
+        _SINGLE_INSTANCE_HANDLE = handle
+        if kernel32.GetLastError() != 183:  # ERROR_ALREADY_EXISTS
+            return True
+        # Already running: bring its window forward if we can find it.
+        try:
+            user32 = ctypes.windll.user32
+            hwnd = user32.FindWindowW(None, "AirScript")
+            if hwnd:
+                user32.ShowWindow(hwnd, 9)       # SW_RESTORE
+                user32.SetForegroundWindow(hwnd)
+            else:
+                user32.MessageBoxW(None, "AirScript is already running. "
+                                   "Check the system tray near the clock.",
+                                   "AirScript", 0x40)
+        except Exception:
+            pass
+        return False
+    except Exception:
+        log.exception("single-instance check failed; continuing")
+        return True
 
 
 class Overlay:
@@ -266,6 +304,7 @@ class Dictation:
         self._capture_timeout_id = None
         self._capture_btn = None
         self.hotkey_var = tk.StringVar(value=cfg.hotkey)
+        self.vocab_var = tk.StringVar(value=getattr(cfg, "custom_vocabulary", ""))
         self.tray = None
         self.overlay = Overlay(root, self.theme)
         self._build_ui()
@@ -373,6 +412,27 @@ class Dictation:
                   relief="flat", bd=0, highlightbackground=t["edge"],
                   highlightthickness=1, padx=14, pady=7,
                   cursor="hand2").pack(side="right", padx=(0, 10))
+        # custom vocabulary: names/terms Whisper should prefer
+        vocab = tk.Frame(r, bg=t["bg"]); vocab.pack(fill="x", padx=28, pady=(16, 0))
+        tk.Label(vocab, text="Custom vocabulary", font=(SERIF, 12, "bold"),
+                 bg=t["bg"], fg=t["sub"], anchor="w").pack(fill="x")
+        tk.Label(vocab, text="Names and terms, comma separated — e.g. Harshal, FrameVerse911, Power Automate",
+                 font=(SANS, 9), bg=t["bg"], fg=t["faint"], anchor="w",
+                 wraplength=400, justify="left").pack(fill="x", pady=(2, 6))
+        vocab_row = tk.Frame(vocab, bg=t["bg"]); vocab_row.pack(fill="x")
+        entry = tk.Entry(vocab_row, textvariable=self.vocab_var, font=(SANS, 11),
+                         bg=t["card"], fg=t["ink"], insertbackground=t["ink"],
+                         relief="flat", bd=0, highlightbackground=t["edge"],
+                         highlightthickness=1)
+        entry.pack(side="left", fill="x", expand=True, ipady=6)
+        entry.bind("<Return>", lambda e: self._vocab_saved())
+        entry.bind("<FocusOut>", lambda e: self._vocab_saved(quiet=True))
+        tk.Button(vocab_row, text="Save", command=self._vocab_saved,
+                  font=(SERIF, 12, "bold"), bg=t["card"], fg=t["ink"],
+                  activebackground=t["soft"], activeforeground=t["ink"],
+                  relief="flat", bd=0, highlightbackground=t["edge"],
+                  highlightthickness=1, padx=14, pady=5,
+                  cursor="hand2").pack(side="left", padx=(10, 0))
         tk.Label(r, textvariable=self.status, wraplength=390,
                  font=(SANS, 10), bg=t["bg"], fg=t["sub"]).pack(pady=(16, 10), padx=28)
         r.protocol("WM_DELETE_WINDOW", self._hide)
@@ -500,6 +560,19 @@ class Dictation:
     def _model_changed(self):
         self.cfg.model, self.model = self.model_var.get(), None
         self._save_cfg(); self._set(f"Model set to {self.cfg.model} (loads on next dictation).")
+
+    def _vocab_saved(self, quiet=False):
+        terms = normalize_vocabulary(self.vocab_var.get())
+        value = ", ".join(terms)
+        changed = value != getattr(self.cfg, "custom_vocabulary", "")
+        self.cfg.custom_vocabulary = value
+        self.vocab_var.set(value)
+        if changed:
+            self._save_cfg()
+            log.info("custom vocabulary saved (%d terms)", len(terms))
+        if not quiet:
+            self._set(f"Custom vocabulary saved ({len(terms)} terms)." if terms
+                      else "Custom vocabulary cleared.")
 
     def _hide(self):
         if self.tray: self.root.withdraw()
@@ -629,10 +702,22 @@ class Dictation:
             audio = np.concatenate(self.frames).flatten().astype(np.float32)
             if len(audio) < self.cfg.sample_rate * self.cfg.min_seconds:
                 self._set("Too short, try again."); return
+            trimmed = trim_silence(audio, self.cfg.sample_rate)
+            if len(trimmed) < len(audio):
+                log.info("silence trim %.2fs -> %.2fs",
+                         len(audio) / self.cfg.sample_rate,
+                         len(trimmed) / self.cfg.sample_rate)
+            audio = trimmed
             self.overlay.show_transcribing()
             self._set("Transcribing locally...")
-            segments, _ = self._load_model().transcribe(
-                audio, language=self.cfg.language or None, vad_filter=True)
+            model = self._load_model()
+            # hotwords only when this faster-whisper build supports it;
+            # initial_prompt carries the vocabulary either way.
+            import inspect
+            supports_hotwords = "hotwords" in inspect.signature(model.transcribe).parameters
+            options = transcribe_options(
+                getattr(self.cfg, "custom_vocabulary", ""), supports_hotwords)
+            segments, _ = model.transcribe(audio, **options)
             text = " ".join(s.text.strip() for s in segments).strip()
             if self.cleanup.get(): text = clean_text(text)
             if not text:
@@ -662,19 +747,21 @@ class Dictation:
 
 def main():
     global SERIF
+    if not _acquire_single_instance():
+        return
     cfg = Config.load(CONFIG_PATH)
     if not os.path.exists(CONFIG_PATH):
         try: cfg.save(CONFIG_PATH)
         except Exception: log.exception("could not write default config")
     _register_bundled_fonts()
-    root = tk.Tk(); root.title("AirScript"); root.geometry("460x710")
+    root = tk.Tk(); root.title("AirScript"); root.geometry("460x810")
     try:
         from tkinter import font as tkfont
         if "Lora" not in tkfont.families(root):
             SERIF = "Georgia"
     except Exception:
         pass
-    root.minsize(440, 680)
+    root.minsize(440, 780)
     Dictation(root, cfg); root.mainloop()
 
 if __name__ == "__main__":
