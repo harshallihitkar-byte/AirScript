@@ -30,7 +30,10 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `min_seconds` | `0.3` | Ignore taps shorter than this |
 | `custom_vocabulary` | `""` | Names/terms to prefer, comma separated (also editable in app) |
 
-Window has Cleanup / Symbol Commands / Restore Clipboard toggles, a
+Home has a **Custom Vocabulary** quick-add card (type a word, press
+**Add**; the confirmation names the word, and adding it again says it
+is already added -- saved words are not listed on Home). Settings has
+Cleanup / Symbol Commands / Restore Clipboard toggles, a
 LIGHT / DARK serif theme toggle at the top right, a model picker
 (Swift Mini / Swift / Prime / Prime Max / Ultra, with size and speed notes), a
 **Custom Vocabulary** field (names/terms Whisper should prefer) and a
@@ -64,10 +67,12 @@ Font: Lora (SIL OFL 1.1, licence in `fonts/OFL.txt`), bundled subset in `fonts_d
 The window shows **Version YYYY.NN** (year-based: 2026.01, 2026.02,
 ... resetting to 2027.01 in the new year) and a **Check for updates** button
 (also checked silently on start). A newer GitHub release turns it into
-**Download & install**: the zip downloads, AirScript quits, a script backs
-up the current folder to `<folder>.backup-buildN`, copies the new build
-over, restores your `config.json` (hotkey/theme/vocabulary) and log,
-then restarts AirScript. The installer is a visible batch file
+**Download & install**: the zip downloads, AirScript quits, a script
+copies the new build over (your `config.json` and log are excluded
+from the copy, so they are never overwritten), then restarts
+AirScript. No backup folder is created -- every version is on
+GitHub -- and leftover `<folder>.backup-buildN` folders from older
+installers are deleted automatically. The installer is a visible batch file
 (`airscript-updater.bat`) logging to `airscript-update.log` in the
 app folder -- no PowerShell, so execution policy cannot block it.
 
@@ -128,3 +133,12 @@ counting up and GitHub release tags stay build-<n> (build-21 =
 2026.01, build-22 = 2026.02), so the auto-updater comparison is
 unchanged and older installs still see the update. At a year
 change, update VERSION_YEAR / VERSION_FIRST_BUILD in core.py.
+
+Version 2026.02 (internal build 22): Custom Vocabulary quick-add on
+Home (type a word, press Add; confirmation names the word, e.g.
+"AirScript" added, and adding the same word again says it is already
+added; no saved-word list on Home, Settings keeps the full editable
+field). Updater no longer creates backup folders -- all versions are
+on GitHub -- config/log are preserved by excluding them from the
+install copy, and leftover .backup-buildN folders from older
+installers are cleaned up automatically on startup/install.

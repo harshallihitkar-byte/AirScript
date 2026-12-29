@@ -1,7 +1,8 @@
 import json, os, tempfile, unittest, zipfile
 import updater
 from core import APP_BUILD, APP_VERSION, version_label
-from core import (Config, apply_symbol_commands, clean_text,
+from core import (Config, add_vocabulary_terms, apply_symbol_commands,
+                  clean_text,
                   download_percent, downloaded_model_path, format_bytes,
                   is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
@@ -68,6 +69,16 @@ class TestVocabulary(unittest.TestCase):
         self.assertEqual(o["hotwords"], "Harshal, Bikham")
         self.assertNotIn("hotwords", transcribe_options("Harshal"))
         self.assertNotIn("initial_prompt", transcribe_options(""))
+    def test_add_terms_confirmation_and_duplicate(self):
+        value, added, dup = add_vocabulary_terms("", "AirScript")
+        self.assertEqual((value, added, dup), ("AirScript", ["AirScript"], []))
+        # Same word again (any case) is a duplicate, value unchanged.
+        value, added, dup = add_vocabulary_terms(value, "airscript")
+        self.assertEqual((value, added, dup), ("AirScript", [], ["airscript"]))
+        # Mixed new + duplicate in one entry.
+        value, added, dup = add_vocabulary_terms(value, "Harshal, AirScript")
+        self.assertEqual(value, "AirScript, Harshal")
+        self.assertEqual(added, ["Harshal"]); self.assertEqual(dup, ["AirScript"])
     def test_config_vocab_roundtrip(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "config.json")
@@ -93,7 +104,7 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(updater.parse_build_number("build-7"), 7)
         self.assertIsNone(updater.parse_build_number("v1.0"))
         self.assertIsNone(updater.parse_build_number(None))
-        self.assertGreaterEqual(APP_BUILD, 21)
+        self.assertGreaterEqual(APP_BUILD, 22)
     def test_version_label_mapping(self):
         # Display version is year-based; internal build keeps counting.
         self.assertEqual(version_label(21), "2026.01")
@@ -126,10 +137,15 @@ class TestUpdater(unittest.TestCase):
                 z.writestr("readme.txt", "hi")
             with self.assertRaises(updater.UpdateError):
                 updater.stage_zip(noexe, os.path.join(d, "new3"))
-    def test_install_script_preserves_and_backs_up(self):
-        script, backup = updater.build_install_script(
-            r"C:\AirScript", r"C:\Temp\new", 7, 1234)
-        self.assertIn("backup-build7", backup)
+    def test_install_script_preserves_without_backup(self):
+        script = updater.build_install_script(
+            r"C:\AirScript", r"C:\Temp\new", 22, 1234)
+        # No backup folder is created; preserved files are excluded
+        # from the copy instead, and old backup folders are removed.
+        self.assertNotIn('set "BACKUP=', script)
+        self.assertNotIn('robocopy "%BASE%"', script)
+        self.assertIn("/XF config.json airscript.log", script)
+        self.assertIn(".backup-build*", script)
         self.assertIn("config.json", script)
         self.assertIn("1234", script)
         # build-13: batch/cmd installer, NOT PowerShell (hidden PS was
@@ -140,6 +156,25 @@ class TestUpdater(unittest.TestCase):
                        "taskkill", "airscript-update.log",
                        r"%BASE%\airscript-update.log", "robocopy"):
             self.assertIn(needle, script)
+    def test_cleanup_old_backups_only_exact_siblings(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = os.path.join(d, "AirScript")
+            os.makedirs(base)
+            for name in ("AirScript.backup-build7",
+                         "AirScript.backup-build21",
+                         "AirScript.backup-buildX",
+                         "Other.backup-build7"):
+                os.makedirs(os.path.join(d, name))
+            open(os.path.join(d, "AirScript.backup-build9"), "w").close()
+            removed = updater.cleanup_old_backups(base)
+            self.assertEqual(len(removed), 2)
+            self.assertTrue(os.path.isdir(base))
+            self.assertTrue(os.path.isdir(
+                os.path.join(d, "AirScript.backup-buildX")))
+            self.assertTrue(os.path.isdir(
+                os.path.join(d, "Other.backup-build7")))
+            self.assertTrue(os.path.isfile(
+                os.path.join(d, "AirScript.backup-build9")))
     def test_old_config_with_token_key_still_loads(self):
         # build-7 configs may carry a github_token key; it is ignored now
         with tempfile.TemporaryDirectory() as d:

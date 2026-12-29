@@ -4,7 +4,7 @@ The repo (harshallihitkar-byte/AirScript) is public, so releases are
 visible without any token. If access is refused it fails gracefully and
 the manual unzip-replace route still works.
 """
-import json, os, re, subprocess, sys, urllib.error
+import glob, json, os, re, shutil, subprocess, sys, urllib.error
 import urllib.request, zipfile
 
 from core import VERSION_FIRST_BUILD, VERSION_YEAR, version_label
@@ -141,6 +141,29 @@ def stage_zip(zip_path, staging_dir):
     return staging_dir
 
 
+def cleanup_old_backups(base_dir):
+    """Delete leftover '<folder>.backup-buildN' folders beside the app.
+
+    Updates no longer create backups (every version is on GitHub, so a
+    local copy only piles up in Downloads), but installs updating FROM
+    an older build still have the folders that build's installer made
+    -- including the one made while installing this version. Only
+    exact sibling directories with a numeric build suffix are removed.
+    Returns the list of folders deleted."""
+    base_dir = os.path.abspath(str(base_dir))
+    removed = []
+    for path in sorted(glob.glob(glob.escape(base_dir) + ".backup-build*")):
+        suffix = path[len(base_dir) + len(".backup-build"):]
+        if not suffix.isdigit() or not os.path.isdir(path):
+            continue
+        try:
+            shutil.rmtree(path)
+            removed.append(path)
+        except OSError:
+            pass
+    return removed
+
+
 def _bat_value(value):
     """Escape a literal path for a batch file: % must be doubled or cmd
     will treat it as a variable reference."""
@@ -149,7 +172,7 @@ def _bat_value(value):
 
 def build_install_script(base_dir, staging_dir, current_build, pid):
     """cmd/batch script run AFTER AirScript exits (exe locked while
-    running). Returns (script_text, backup_dir).
+    running). Returns the script text.
 
     Why batch, not PowerShell (build-13): on Harshal's PC the hidden
     PowerShell installer never started at all -- no %TEMP% log was ever
@@ -161,23 +184,26 @@ def build_install_script(base_dir, staging_dir, current_build, pid):
     launch_installer also writes the first log line from Python before
     starting cmd, so the log exists even if cmd itself fails to start.
 
-    Steps: wait for the app pid to exit, back up current install,
-    force-copy new build (robocopy /IS /IT, capped retries), verify
-    installed exe SHA256 == staged exe (certutil), on mismatch kill
-    leftover AirScript processes and retry once, else roll back.
-    config.json / airscript.log are restored from the backup.
+    No backup folder (2026.02): every version is on GitHub, so backing
+    up the whole install only piled up .backup-buildN folders in
+    Downloads. Preserved user files (config.json, airscript.log) are
+    simply excluded from the copy with robocopy /XF, so the update
+    never overwrites them; leftover backup folders from older builds
+    are deleted. Steps: wait for the app pid to exit, force-copy new
+    build (robocopy /IS /IT, capped retries), verify installed exe
+    SHA256 == staged exe (certutil), on mismatch kill leftover
+    AirScript processes and retry once. If it still fails, the log
+    says so and a manual unzip-replace from GitHub is the fallback.
     """
-    backup_dir = f"{base_dir}.backup-build{current_build}"
     base = _bat_value(base_dir)
     staging = _bat_value(staging_dir)
-    backup = _bat_value(backup_dir)
-    preserve = " ".join(PRESERVE)
+    exclude = " ".join(PRESERVE + ("airscript-update.log",
+                                    "airscript-updater.bat"))
     script = f"""@echo off
 setlocal EnableExtensions
 title AirScript Update
 set "BASE={base}"
 set "STAGING={staging}"
-set "BACKUP={backup}"
 set "LOG=%BASE%\\airscript-update.log"
 set "PID={int(pid)}"
 call :log installer start base="%BASE%" staging="%STAGING%" pid=%PID%
@@ -193,12 +219,13 @@ timeout /t 1 /nobreak >nul
 goto waitloop
 :exited
 call :log app exited or wait timed out after %TRIES% tries
-rem back up the whole current install (also holds config/log to restore)
-if exist "%BACKUP%" rmdir /s /q "%BACKUP%"
-robocopy "%BASE%" "%BACKUP%" /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
-call :log backup robocopy exit=%ERRORLEVEL%
-rem install new build over the top; /IS /IT force-copy same/tweaked files
-robocopy "%STAGING%" "%BASE%" /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
+rem no backup folder: all versions are on GitHub. Delete leftovers
+rem from older installers so they stop piling up beside the app.
+for /d %%D in ("%BASE%.backup-build*") do rmdir /s /q "%%D"
+call :log old backup folders removed
+rem install new build over the top; /IS /IT force-copy same/tweaked
+rem files, /XF keeps the user's config/log/updater files untouched
+robocopy "%STAGING%" "%BASE%" /E /IS /IT /R:2 /W:1 /XF {exclude} /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
 set COPYCODE=%ERRORLEVEL%
 call :log install robocopy exit=%COPYCODE%
 call :verify
@@ -206,19 +233,15 @@ if "%VERIFIED%"=="1" goto verified
 call :log verify failed, killing leftover AirScript and retrying copy
 taskkill /IM AirScript.exe /F >> "%LOG%" 2>&1
 timeout /t 1 /nobreak >nul
-robocopy "%STAGING%" "%BASE%" /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
+robocopy "%STAGING%" "%BASE%" /E /IS /IT /R:2 /W:1 /XF {exclude} /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
 call :log retry robocopy exit=%ERRORLEVEL%
 call :verify
 if "%VERIFIED%"=="1" goto verified
-call :log install FAILED, rolling back from backup
-robocopy "%BACKUP%" "%BASE%" /E /IS /IT /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >> "%LOG%" 2>&1
-call :log rollback robocopy exit=%ERRORLEVEL%
-goto restore
+call :log install FAILED - download the zip from GitHub and replace the folder manually
+goto restart
 :verified
 call :log install verified: exe hash matches staged build
-:restore
-rem restore preserved user files from backup (config, log)
-for %%F in ({preserve}) do if exist "%BACKUP%\\%%F" copy /y "%BACKUP%\\%%F" "%BASE%\\%%F" >> "%LOG%" 2>&1
+:restart
 rmdir /s /q "%STAGING%" 2>nul
 call :log restarting AirScript
 echo Update finished. Restarting AirScript...
@@ -242,7 +265,7 @@ exit /b 0
 echo %DATE% %TIME% %* >> "%LOG%"
 exit /b 0
 """
-    return script, backup_dir
+    return script
 
 
 def launch_installer(base_dir, staging_dir, current_build):
@@ -253,7 +276,7 @@ def launch_installer(base_dir, staging_dir, current_build):
     exists even if launching cmd fails."""
     if sys.platform != "win32":
         raise UpdateError("Auto-install is Windows-only.")
-    script, backup_dir = build_install_script(
+    script = build_install_script(
         base_dir, staging_dir, current_build, os.getpid())
     log_path = os.path.join(base_dir, "airscript-update.log")
     bat_path = os.path.join(base_dir, "airscript-updater.bat")
@@ -268,4 +291,3 @@ def launch_installer(base_dir, staging_dir, current_build):
     subprocess.Popen(
         ["cmd.exe", "/c", "start", "/min", "AirScript Update", bat_path],
         cwd=base_dir, close_fds=True)
-    return backup_dir

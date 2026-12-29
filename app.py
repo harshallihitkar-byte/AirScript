@@ -6,7 +6,7 @@ import json, logging, math, os, queue, sys, threading, time, tkinter as tk
 from tkinter import ttk, font as tkfont
 
 from core import (APP_BUILD, APP_VERSION, Config, MODEL_FILES,
-                  apply_symbol_commands,
+                  add_vocabulary_terms, apply_symbol_commands,
                   clean_text, download_percent, downloaded_model_path,
                   format_bytes, is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
@@ -317,6 +317,9 @@ class Dictation:
         self._model_popup = None
         self._content = None  # centred fixed-size design block
         self.vocab_var = tk.StringVar(value=getattr(cfg, "custom_vocabulary", ""))
+        self.home_vocab_var = tk.StringVar(value="")
+        self.vocab_feedback = tk.StringVar(value="")
+        self._vocab_feedback_ok = True
         self._update_info = None
         self._update_btn = None
         self._updating = False
@@ -330,6 +333,8 @@ class Dictation:
         self.overlay.show_ready(cfg.hotkey)  # visible proof it is running
         self._start_tray()
         threading.Thread(target=self._hotkey_listener, daemon=True).start()
+        threading.Thread(target=self._cleanup_old_backups,
+                         daemon=True).start()
         threading.Thread(target=self._check_updates,
                          kwargs={"silent": True}, daemon=True).start()
         log.info("started hotkey=%s model=%s", cfg.hotkey, cfg.model)
@@ -426,6 +431,7 @@ class Dictation:
         self._capture_btn = self._capture_text = self._update_btn = None
         self._model_btn = self._model_state = self._model_bar = None
         self._model_picker = self._model_picker_text = None
+        self._vocab_feedback_label = None
         t = self.t
         r.configure(bg=t["bg"])
         # Fixed 710x760 design block, centred in whatever size the
@@ -494,24 +500,29 @@ class Dictation:
         r.protocol("WM_DELETE_WINDOW", self._hide)
 
     def _build_home(self, r, t):
-        """Clean main screen, exactly as the preview: dictation only."""
+        """Home: dictation + Custom Vocabulary quick-add card.
+
+        Same clean preview design, proportions tightened a little so
+        the vocabulary card fits the fixed 710x760 design: input +
+        Add, then a confirmation line naming the word (or saying it
+        is already added). Saved words are NOT listed here."""
         cx = self.WIN_W // 2
-        # Mic medallion: centre (355, 196), radius 62.
-        logo = self._canvas(r, cx - 62, 134, 124, 124)
-        logo.create_oval(1, 1, 123, 123, fill=t["soft"],
+        # Mic medallion: centre (355, 162), radius 50.
+        logo = self._canvas(r, cx - 50, 112, 100, 100)
+        logo.create_oval(1, 1, 99, 99, fill=t["soft"],
                          outline=t["accent"], width=1)
-        self._rounded(logo, 49, 24, 75, 68, 13, fill=t["accent"],
+        self._rounded(logo, 40, 20, 60, 56, 10, fill=t["accent"],
                       outline="")
-        logo.create_arc(36, 42, 88, 94, start=180, extent=180,
+        logo.create_arc(29, 34, 71, 76, start=180, extent=180,
                         style="arc", outline=t["accent"], width=4)
-        logo.create_line(62, 94, 62, 108, fill=t["accent"], width=4)
-        logo.create_line(45, 108, 79, 108, fill=t["accent"], width=4)
-        self._label(r, cx, 282, "AirScript", (SERIF, 39, "bold"),
+        logo.create_line(50, 76, 50, 88, fill=t["accent"], width=4)
+        logo.create_line(36, 88, 64, 88, fill=t["accent"], width=4)
+        self._label(r, cx, 228, "AirScript", (SERIF, 36, "bold"),
                     t["ink"], anchor="n")
-        self._label(r, cx, 356, "Offline dictation \u2014 hold, speak, release",
+        self._label(r, cx, 296, "Offline dictation \u2014 hold, speak, release",
                     (SANS, 13), t["sub"], anchor="n")
-        # Hotkey chips row at y=408..456, as previewed ([Ctrl] + [Win]).
-        chips = self._canvas(r, 0, 408, self.WIN_W, 48)
+        # Hotkey chips row at y=332..376 ([Ctrl] + [Win] hold to talk).
+        chips = self._canvas(r, 0, 332, self.WIN_W, 44)
         parts = [p.strip() for p in self.cfg.hotkey.split("+") if p.strip()]
         f = tkfont.Font(font=(SANS_MED, 13))
         widths = [max(74, f.measure(p.title()) + 34) for p in parts]
@@ -520,24 +531,24 @@ class Dictation:
         x = cx - 118 if len(parts) == 2 else cx - total / 2
         for i, (part, w) in enumerate(zip(parts, widths)):
             if i:
-                chips.create_text(x - 15, 24, text="+", font=(SANS, 13),
+                chips.create_text(x - 15, 22, text="+", font=(SANS, 13),
                                   fill=t["sub"])
-            self._rounded(chips, x, 0, x + w, 48, 10, fill=t["card"],
+            self._rounded(chips, x, 0, x + w, 44, 10, fill=t["card"],
                           outline=t["edge"], width=1)
-            chips.create_text(x + w / 2, 24, text=part.title(),
+            chips.create_text(x + w / 2, 22, text=part.title(),
                               font=(SANS_MED, 13), fill=t["ink"])
             x += w + 30
-        chips.create_text(x - 30 + 14, 24, text="hold to talk",
+        chips.create_text(x - 30 + 14, 22, text="hold to talk",
                           font=(SANS, 12), fill=t["sub"], anchor="w")
-        # Record Shortcut: rounded outline button, 220x52 at y=488.
+        # Record Shortcut: rounded outline button, 220x48 at y=394.
         self._capture_btn, self._capture_text = self._rounded_button(
-            r, cx - 110, 488, 220, 52, 12,
+            r, cx - 110, 394, 220, 48, 12,
             "Press Keys Now\u2026" if self._capturing else "Record Shortcut",
             (SANS_MED, 13), t["bg"], t["accent"], t["accent_dark"],
             self._start_capture)
-        # Status: green dot + message, centred as one group at y~606.
+        # Status: green dot + message, centred as one group at y~466.
         srow = tk.Frame(r, bg=t["bg"], bd=0)
-        srow.place(x=cx, y=606, anchor="center")
+        srow.place(x=cx, y=466, anchor="center")
         dot = tk.Canvas(srow, width=12, height=12, bg=t["bg"],
                         highlightthickness=0, bd=0)
         dot.create_oval(1, 1, 11, 11, fill="#5aa05a", outline="")
@@ -545,6 +556,48 @@ class Dictation:
         tk.Label(srow, textvariable=self.status, wraplength=520,
                  font=(SANS, 12), bg=t["bg"], fg=t["sub"], bd=0,
                  padx=0, pady=0).pack(side="left")
+        # Custom Vocabulary card (48..662 x 492..652): title, hint,
+        # input + Add, confirmation line. No saved-word list.
+        card = self._canvas(r, 48, 492, 614, 160)
+        self._rounded(card, 1, 1, 613, 159, 16, fill=t["card"],
+                      outline=t["edge"], width=1)
+        self._label(r, 76, 512, "Custom Vocabulary",
+                    (SERIF, 16, "bold"), t["ink"], bg=t["card"])
+        self._label(r, 76, 542,
+                    "Names and terms AirScript should recognise",
+                    (SANS, 11), t["sub"], bg=t["card"])
+        entry_bg = self._canvas(r, 76, 570, 462, 48)
+        entry_bg.configure(bg=t["card"])
+        self._rounded(entry_bg, 1, 1, 461, 47, 10, fill=t["bg"],
+                      outline=t["edge"], width=1)
+        placeholder = "Type a word \u2014 e.g. AirScript"
+        entry = tk.Entry(r, textvariable=self.home_vocab_var,
+                         font=(SANS, 12), bg=t["bg"], fg=t["ink"],
+                         insertbackground=t["ink"], relief="flat", bd=0,
+                         highlightthickness=0)
+        entry.place(x=94, y=582, width=426, height=24)
+        if not self.home_vocab_var.get():
+            self.home_vocab_var.set(placeholder)
+            entry.configure(fg=t["faint"])
+        def _vocab_focus_in(_e):
+            if self.home_vocab_var.get() == placeholder:
+                self.home_vocab_var.set("")
+                entry.configure(fg=t["ink"])
+        def _vocab_focus_out(_e):
+            if not self.home_vocab_var.get().strip():
+                self.home_vocab_var.set(placeholder)
+                entry.configure(fg=t["faint"])
+        entry.bind("<FocusIn>", _vocab_focus_in)
+        entry.bind("<FocusOut>", _vocab_focus_out)
+        entry.bind("<Return>", lambda e: self._home_vocab_add())
+        self._rounded_button(r, 554, 570, 80, 48, 10, "Add",
+                             (SANS_MED, 12), t["accent"], t["accent"],
+                             "#ffffff", self._home_vocab_add)
+        self._vocab_feedback_label = tk.Label(
+            r, textvariable=self.vocab_feedback, font=(SANS_MED, 11),
+            bg=t["card"], fg="#4c8a4c" if self._vocab_feedback_ok
+            else t["accent_dark"], bd=0, padx=0, pady=0)
+        self._vocab_feedback_label.place(x=76, y=626)
         # Footer: line + version left, updates right (inset 48).
         foot = self._canvas(r, 0, 682, self.WIN_W, 60)
         foot.create_line(48, 0, 662, 0, fill=t["edge"], width=1)
@@ -926,6 +979,60 @@ class Dictation:
             self._set(f"Custom vocabulary saved ({len(terms)} terms)." if terms
                       else "Custom vocabulary cleared.")
 
+    def _home_vocab_add(self):
+        """Quick-add from Home: confirmation names the word clearly;
+        adding the same word again says it is already added. No list
+        of saved words is shown on Home (Settings keeps the full
+        editable field for removing terms)."""
+        entered = self.home_vocab_var.get().strip()
+        if not entered or entered == "Type a word \u2014 e.g. AirScript":
+            self._vocab_feedback_ok = False
+            self.vocab_feedback.set("Type a word first, then press Add.")
+            self._refresh_vocab_feedback()
+            return
+        value, added, duplicates = add_vocabulary_terms(
+            getattr(self.cfg, "custom_vocabulary", ""), entered)
+        if added:
+            self.cfg.custom_vocabulary = value
+            self.vocab_var.set(value)
+            self._save_cfg()
+            log.info("custom vocabulary added from Home: %s", added)
+        self.home_vocab_var.set("")
+        parts = []
+        if added:
+            parts.append("\u2713 " + ", ".join(
+                f"\u201c{t}\u201d" for t in added) + " added")
+        if duplicates:
+            parts.append(", ".join(f"\u201c{t}\u201d" for t in duplicates)
+                         + (" is already added" if len(duplicates) == 1
+                            else " are already added"))
+        if not parts:
+            parts.append("Vocabulary is full (50 terms) \u2014 remove one "
+                         "in Settings first.")
+        self._vocab_feedback_ok = bool(added) and not duplicates
+        self.vocab_feedback.set(" \u00b7 ".join(parts))
+        self._refresh_vocab_feedback()
+
+    def _refresh_vocab_feedback(self):
+        label = getattr(self, "_vocab_feedback_label", None)
+        if label is not None:
+            try:
+                label.configure(
+                    fg="#4c8a4c" if self._vocab_feedback_ok
+                    else self.t["accent_dark"])
+            except tk.TclError:
+                pass
+
+    def _cleanup_old_backups(self):
+        # Older installers left .backup-buildN folders beside the app;
+        # updates create none now (all versions are on GitHub).
+        try:
+            removed = updater.cleanup_old_backups(BASE)
+            if removed:
+                log.info("removed old update backup folders: %s", removed)
+        except Exception:
+            log.exception("old backup cleanup failed")
+
     # ---------- updates ----------
     def _update_clicked(self):
         if self._updating:
@@ -976,10 +1083,10 @@ class Dictation:
                 progress=lambda pct: self._set(
                     f"Downloading {version_label(info['build'])}... {pct}%"))
             staging = updater.stage_zip(zip_path, os.path.join(work, "new"))
-            backup = updater.launch_installer(BASE, staging, APP_BUILD)
+            updater.launch_installer(BASE, staging, APP_BUILD)
             self._set(f"Installing {version_label(info['build'])}; AirScript will "
-                      f"restart. Backup: {backup}")
-            log.info("update installer launched, backup=%s", backup)
+                      f"restart.")
+            log.info("update installer launched")
             self.root.after(800, self._quit_for_update)  # hard exit unlocks exe/DLLs
         except updater.UpdateError as e:
             log.exception("update failed")

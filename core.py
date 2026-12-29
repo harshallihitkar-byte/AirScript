@@ -92,7 +92,7 @@ def download_percent(done, total):
 # VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. At a year
 # change, set VERSION_YEAR to the new year and VERSION_FIRST_BUILD to
 # that year's first build number before pushing it.
-APP_BUILD = 21
+APP_BUILD = 22
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 
@@ -282,6 +282,25 @@ def normalize_vocabulary(value):
         if len(terms) >= 50:
             break
     return terms
+
+def add_vocabulary_terms(existing, entered):
+    """Add entered term(s) to custom vocabulary.
+
+    Returns (value, added, duplicates): value is the normalised
+    comma-separated vocabulary, added/duplicates are term lists in
+    entered order (case-insensitive duplicate check, entered spelling
+    kept in the message). The 50-term cap from normalize_vocabulary
+    applies; terms beyond it are reported as neither added nor
+    duplicate, so the caller can say the list is full."""
+    current = normalize_vocabulary(existing)
+    seen = {t.casefold() for t in current}
+    added, duplicates = [], []
+    for term in normalize_vocabulary(entered):
+        if term.casefold() in seen:
+            duplicates.append(term)
+        elif len(current) < 50:
+            current.append(term); seen.add(term.casefold()); added.append(term)
+    return ", ".join(current), added, duplicates
 
 def vocabulary_prompt(value):
     terms = normalize_vocabulary(value)
