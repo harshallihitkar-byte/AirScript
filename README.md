@@ -30,15 +30,16 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `min_seconds` | `0.3` | Ignore taps shorter than this |
 | `custom_vocabulary` | `""` | Names/terms to prefer, comma separated (also editable in app) |
 
-Window has Cleanup / Symbol commands / Restore / Dark-mode toggles, a model picker, a
-**Custom vocabulary** field (names/terms Whisper should prefer) and a
-hotkey picker (preset dropdown or **Press keys…** capture) -- all applied
+Window has Cleanup / Symbol Commands / Restore Clipboard / Dark Mode toggles, a model picker
+(Swift / Swift Plus / Prime / Ultra / Ultra Max), a
+**Custom Vocabulary** field (names/terms Whisper should prefer) and a
+**Record Shortcut** button to capture a new hotkey -- all applied
 live and saved to config, no restart needed. Leading/trailing silence is
 trimmed before transcription, English is locked, beam size 3 + VAD filter
 keep it fast; opening AirScript twice focuses the running copy instead of
 creating a second tray icon.
-**Hide to tray** / closing the window minimises to the system tray; tray icon
-shows status, right-click to show/quit. Errors go to **`airscript.log`**.
+Closing the window minimises to the system tray (no Quit/Hide buttons in
+the window); tray icon shows status, right-click to show/quit. Errors go to **`airscript.log`**.
 
 ## Tests
 ```
@@ -50,7 +51,7 @@ Cleanup + config/hotkey logic, pure stdlib, runs anywhere.
 - English-first; names/technical words may mishear on small (try `medium` if PC allows).
 - Cleanup is rules-based, not AI rewriting.
 - Hotkey is global; some apps may also react to the combo. Change it with
-  the in-app hotkey picker if so.
+  **Record Shortcut** in the app if so.
 - Needs microphone permission. Pasting into admin (elevated) apps may be blocked
   unless AirScript also runs as admin.
 - Clipboard restore is best-effort (0.35 s delay); very slow apps could paste the old text.
@@ -73,3 +74,5 @@ unzip-and-replace always still works.
 Build 9: fixed auto-update install loop (force-copy with capped robocopy retries, kill leftover AirScript processes at the install path, verify installed exe hash against the staged exe, log to %TEMP%\airscript-update.log, hard-exit before install so exe/DLLs unlock). Note: build-7/8 installs have the old installer, so updating TO build-9 may need one manual unzip-replace; build-9 onward auto-updates with the fixed installer.
 
 Build 10: symbol voice commands (at sign, hash tag, new line, new paragraph, full stop, question mark, comma and more) with an in-app toggle, on by default. First feature delivered as an auto-update test from build-9.
+
+Build 11: Title Case options, cooler model names (Swift/Swift Plus/Prime/Ultra/Ultra Max), Quit and Hide to Tray buttons removed (close hides to tray, tray Quit remains), hotkey dropdown removed in favour of Record Shortcut only.

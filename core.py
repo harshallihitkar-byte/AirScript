@@ -3,9 +3,24 @@ import json, math, os, re
 from dataclasses import dataclass, asdict
 
 MODELS = ("tiny", "base", "small", "medium", "large-v3")
+# Display names shown in the app; config/Whisper keep the real model ids.
+MODEL_LABELS = {
+    "tiny": "Swift (tiny)",
+    "base": "Swift Plus (base)",
+    "small": "Prime (small)",
+    "medium": "Ultra (medium)",
+    "large-v3": "Ultra Max (large-v3)",
+}
+MODEL_BY_LABEL = {label: model for model, label in MODEL_LABELS.items()}
+
+def model_label(model):
+    return MODEL_LABELS.get(model, model)
+
+def model_from_label(label):
+    return MODEL_BY_LABEL.get(label, label)
 # Release build number: GitHub tag is build-<n>; bump before each push
 # so the shipped exe knows its own version for the update check.
-APP_BUILD = 10
+APP_BUILD = 11
 MODIFIERS = {"ctrl", "alt", "shift", "win"}
 # keys allowed as the non-modifier part of a hotkey
 NAMED_KEYS = {"space", "tab", "caps lock", "f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"}

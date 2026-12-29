@@ -7,7 +7,8 @@ from tkinter import ttk
 
 from core import (APP_BUILD, Config, apply_symbol_commands, clean_text,
                   normalize_vocabulary,
-                  parse_hotkey, transcribe_options, trim_silence, MODELS)
+                  model_from_label, model_label, parse_hotkey,
+                  transcribe_options, trim_silence, MODELS, MODEL_LABELS)
 import updater
 
 BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
@@ -294,7 +295,7 @@ class Dictation:
         self.cleanup = tk.BooleanVar(value=cfg.cleanup)
         self.symbol_commands = tk.BooleanVar(value=getattr(cfg, 'symbol_commands', True))
         self.restore = tk.BooleanVar(value=cfg.restore_clipboard)
-        self.model_var = tk.StringVar(value=cfg.model)
+        self.model_var = tk.StringVar(value=model_label(cfg.model))
         self.theme = _load_theme()
         self.t = THEMES[self.theme]
         self.dark = tk.BooleanVar(value=self.theme == "dark")
@@ -306,7 +307,6 @@ class Dictation:
         self._capture_pressed, self._capture_peak = set(), set()
         self._capture_timeout_id = None
         self._capture_btn = None
-        self.hotkey_var = tk.StringVar(value=cfg.hotkey)
         self.vocab_var = tk.StringVar(value=getattr(cfg, "custom_vocabulary", ""))
         self._update_info = None
         self._update_btn = None
@@ -368,21 +368,12 @@ class Dictation:
         style.map("AirScript.TCombobox",
                   fieldbackground=[("readonly", t["card"])],
                   foreground=[("readonly", t["ink"])])
-        # hotkey picker: preset dropdown + press-keys capture, applied live
+        # hotkey: Record Shortcut capture only, applied live
         hk = tk.Frame(r, bg=t["bg"]); hk.pack(pady=(0, 14))
         tk.Label(hk, text="Hotkey", font=(SERIF, 12, "bold"),
                  bg=t["bg"], fg=t["sub"]).pack(side="left", padx=(0, 8))
-        values = list(HOTKEY_PRESETS)
-        if self.cfg.hotkey not in values:
-            values.insert(0, self.cfg.hotkey)
-        self.hotkey_var.set(self.cfg.hotkey)
-        hk_box = ttk.Combobox(hk, textvariable=self.hotkey_var, values=values,
-                              state="readonly", width=16,
-                              style="AirScript.TCombobox", font=(SANS, 11))
-        hk_box.pack(side="left")
-        hk_box.bind("<<ComboboxSelected>>", lambda e: self._hotkey_picked())
         self._capture_btn = tk.Button(
-            hk, text="Press keys\u2026" if not self._capturing else "Press keys now\u2026",
+            hk, text="Record Shortcut" if not self._capturing else "Press Keys Now\u2026",
             command=self._start_capture, font=(SERIF, 12, "bold"),
             bg=t["card"], fg=t["ink"], activebackground=t["soft"],
             activeforeground=t["ink"], relief="flat", bd=0,
@@ -396,36 +387,26 @@ class Dictation:
         self._toggle_row(card, "Cleanup", "Remove um / uh, fix punctuation",
                          self.cleanup)
         tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
-        self._toggle_row(card, "Symbol commands",
+        self._toggle_row(card, "Symbol Commands",
                          "Say at sign, hash tag, new line, full stop", self.symbol_commands)
         tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
-        self._toggle_row(card, "Restore clipboard",
+        self._toggle_row(card, "Restore Clipboard",
                          "Put your old clipboard back after paste", self.restore)
         tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
-        self._toggle_row(card, "Dark mode", "Dark Glass Blue theme", self.dark,
+        self._toggle_row(card, "Dark Mode", "Dark Glass Blue theme", self.dark,
                          on_flip=self._theme_changed)
         # model + actions
         row = tk.Frame(r, bg=t["bg"]); row.pack(fill="x", padx=28)
         tk.Label(row, text="Model", font=(SERIF, 12, "bold"),
                  bg=t["bg"], fg=t["sub"]).pack(side="left", padx=(0, 8))
-        box = ttk.Combobox(row, textvariable=self.model_var, values=MODELS,
-                           state="readonly", width=11, style="AirScript.TCombobox",
+        box = ttk.Combobox(row, textvariable=self.model_var, values=[MODEL_LABELS[m] for m in MODELS],
+                           state="readonly", width=20, style="AirScript.TCombobox",
                            font=(SANS, 11))
         box.pack(side="left")
         box.bind("<<ComboboxSelected>>", lambda e: self._model_changed())
-        tk.Button(row, text="Quit", command=self._quit, font=(SERIF, 12, "bold"),
-                  bg=t["accent"], fg="#ffffff", activebackground=t["accent_dark"],
-                  activeforeground="#ffffff", relief="flat", bd=0,
-                  padx=22, pady=7, cursor="hand2").pack(side="right")
-        tk.Button(row, text="Hide to tray", command=self._hide,
-                  font=(SERIF, 12, "bold"), bg=t["card"], fg=t["ink"],
-                  activebackground=t["soft"], activeforeground=t["ink"],
-                  relief="flat", bd=0, highlightbackground=t["edge"],
-                  highlightthickness=1, padx=14, pady=7,
-                  cursor="hand2").pack(side="right", padx=(0, 10))
         # custom vocabulary: names/terms Whisper should prefer
         vocab = tk.Frame(r, bg=t["bg"]); vocab.pack(fill="x", padx=28, pady=(16, 0))
-        tk.Label(vocab, text="Custom vocabulary", font=(SERIF, 12, "bold"),
+        tk.Label(vocab, text="Custom Vocabulary", font=(SERIF, 12, "bold"),
                  bg=t["bg"], fg=t["sub"], anchor="w").pack(fill="x")
         tk.Label(vocab, text="Names and terms, comma separated — e.g. Harshal, FrameVerse911, Power Automate",
                  font=(SANS, 9), bg=t["bg"], fg=t["faint"], anchor="w",
@@ -449,7 +430,7 @@ class Dictation:
         tk.Label(upd, text=f"Version build-{APP_BUILD}", font=(SERIF, 12, "bold"),
                  bg=t["bg"], fg=t["sub"]).pack(side="left")
         self._update_btn = tk.Button(
-            upd, text="Check for updates", command=self._update_clicked,
+            upd, text="Check for Updates", command=self._update_clicked,
             font=(SERIF, 12, "bold"), bg=t["card"], fg=t["ink"],
             activebackground=t["soft"], activeforeground=t["ink"],
             relief="flat", bd=0, highlightbackground=t["edge"],
@@ -497,26 +478,20 @@ class Dictation:
             try: self.tray.title = f"AirScript — {msg[:60]}"
             except Exception: pass
 
-    def _hotkey_picked(self):
-        self._apply_hotkey(self.hotkey_var.get())
-
     def _apply_hotkey(self, hotkey):
         """Apply a new hold-combo live (no restart) and save it. Tk thread."""
         hotkey = (hotkey or "").strip().lower()
         if hotkey == self.cfg.hotkey:
-            self.hotkey_var.set(hotkey)
             return
         try:
             mods, trigger = parse_hotkey(hotkey)
         except ValueError:
             self._set(f"Hotkey '{hotkey}' is not usable; keeping {self.cfg.hotkey}.")
-            self.hotkey_var.set(self.cfg.hotkey)
             return
         self.cfg.hotkey = hotkey
         self.mods, self.trigger = mods, trigger
         self.combo = set(mods) | {trigger}
         self._pressed = set()
-        self.hotkey_var.set(hotkey)
         self._save_cfg()
         self._build_ui()  # refresh chips + picker
         self._set(f"Hotkey set to {hotkey} \u2014 hold it, speak, release.")
@@ -529,7 +504,7 @@ class Dictation:
         self._capturing = True
         self._capture_pressed, self._capture_peak = set(), set()
         if self._capture_btn is not None:
-            try: self._capture_btn.configure(text="Press keys now\u2026")
+            try: self._capture_btn.configure(text="Press Keys Now\u2026")
             except tk.TclError: pass
         self._set("Press the new hotkey combo, then release. Esc cancels.")
         self._capture_timeout_id = self.root.after(10000, self._capture_timeout)
@@ -582,8 +557,8 @@ class Dictation:
         except Exception: log.exception("config save failed")
 
     def _model_changed(self):
-        self.cfg.model, self.model = self.model_var.get(), None
-        self._save_cfg(); self._set(f"Model set to {self.cfg.model} (loads on next dictation).")
+        self.cfg.model, self.model = model_from_label(self.model_var.get()), None
+        self._save_cfg(); self._set(f"Model set to {model_label(self.cfg.model)} (loads on next dictation).")
 
     def _vocab_saved(self, quiet=False):
         terms = normalize_vocabulary(self.vocab_var.get())

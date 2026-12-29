@@ -2,6 +2,7 @@ import json, os, tempfile, unittest, zipfile
 import updater
 from core import APP_BUILD
 from core import (Config, apply_symbol_commands, clean_text,
+                  model_from_label, model_label,
                   normalize_vocabulary, parse_hotkey,
                   transcribe_options, trim_silence, vocabulary_prompt)
 
@@ -90,7 +91,7 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(updater.parse_build_number("build-7"), 7)
         self.assertIsNone(updater.parse_build_number("v1.0"))
         self.assertIsNone(updater.parse_build_number(None))
-        self.assertGreaterEqual(APP_BUILD, 10)
+        self.assertGreaterEqual(APP_BUILD, 11)
     def test_select_asset(self):
         rel = {"assets": [{"name": "other.zip"}, {"name": updater.ASSET_NAME, "url": "u"}]}
         self.assertEqual(updater.select_asset(rel)["url"], "u")
@@ -160,6 +161,12 @@ class TestSymbolCommands(unittest.TestCase):
             Config(symbol_commands=False).save(p)
             self.assertFalse(Config.load(p).symbol_commands)
             self.assertTrue(Config().symbol_commands)
+
+class TestModelLabels(unittest.TestCase):
+    def test_labels_roundtrip(self):
+        self.assertEqual(model_label("small"), "Prime (small)")
+        self.assertEqual(model_from_label("Ultra Max (large-v3)"), "large-v3")
+        self.assertEqual(model_from_label("small"), "small")
 
 if __name__ == "__main__":
     unittest.main()
