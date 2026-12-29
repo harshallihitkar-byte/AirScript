@@ -31,7 +31,7 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `custom_vocabulary` | `""` | Names/terms to prefer, comma separated (also editable in app) |
 
 Window has Cleanup / Symbol Commands / Restore Clipboard / Dark Mode toggles, a model picker
-(Swift / Swift Plus / Prime / Ultra / Ultra Max), a
+(Swift Mini / Swift / Prime / Prime Max / Ultra, with size and speed notes), a
 **Custom Vocabulary** field (names/terms Whisper should prefer) and a
 **Record Shortcut** button to capture a new hotkey -- all applied
 live and saved to config, no restart needed. Leading/trailing silence is
@@ -76,3 +76,5 @@ Build 9: fixed auto-update install loop (force-copy with capped robocopy retries
 Build 10: symbol voice commands (at sign, hash tag, new line, new paragraph, full stop, question mark, comma and more) with an in-app toggle, on by default. First feature delivered as an auto-update test from build-9.
 
 Build 11: Title Case options, cooler model names (Swift/Swift Plus/Prime/Ultra/Ultra Max), Quit and Hide to Tray buttons removed (close hides to tray, tray Quit remains), hotkey dropdown removed in favour of Record Shortcut only.
+
+Build 12: model names locked as Swift Mini (Tiny, Fastest, 75MB), Swift (Base, Fast, 145MB), Prime (Small, Recommended, 500MB), Prime Max (Medium, More Accurate, 1.5GB), Ultra (Large-v3, Best, 3GB). Config values unchanged.

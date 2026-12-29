@@ -5,11 +5,11 @@ from dataclasses import dataclass, asdict
 MODELS = ("tiny", "base", "small", "medium", "large-v3")
 # Display names shown in the app; config/Whisper keep the real model ids.
 MODEL_LABELS = {
-    "tiny": "Swift (tiny)",
-    "base": "Swift Plus (base)",
-    "small": "Prime (small)",
-    "medium": "Ultra (medium)",
-    "large-v3": "Ultra Max (large-v3)",
+    "tiny": "Swift Mini \u2014 Tiny \u00b7 Fastest \u00b7 75MB",
+    "base": "Swift \u2014 Base \u00b7 Fast \u00b7 145MB",
+    "small": "Prime \u2014 Small \u00b7 Recommended \u00b7 500MB",
+    "medium": "Prime Max \u2014 Medium \u00b7 More Accurate \u00b7 1.5GB",
+    "large-v3": "Ultra \u2014 Large-v3 \u00b7 Best \u00b7 3GB",
 }
 MODEL_BY_LABEL = {label: model for model, label in MODEL_LABELS.items()}
 
@@ -20,7 +20,7 @@ def model_from_label(label):
     return MODEL_BY_LABEL.get(label, label)
 # Release build number: GitHub tag is build-<n>; bump before each push
 # so the shipped exe knows its own version for the update check.
-APP_BUILD = 11
+APP_BUILD = 12
 MODIFIERS = {"ctrl", "alt", "shift", "win"}
 # keys allowed as the non-modifier part of a hotkey
 NAMED_KEYS = {"space", "tab", "caps lock", "f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"}

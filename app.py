@@ -400,7 +400,7 @@ class Dictation:
         tk.Label(row, text="Model", font=(SERIF, 12, "bold"),
                  bg=t["bg"], fg=t["sub"]).pack(side="left", padx=(0, 8))
         box = ttk.Combobox(row, textvariable=self.model_var, values=[MODEL_LABELS[m] for m in MODELS],
-                           state="readonly", width=20, style="AirScript.TCombobox",
+                           state="readonly", width=38, style="AirScript.TCombobox",
                            font=(SANS, 11))
         box.pack(side="left")
         box.bind("<<ComboboxSelected>>", lambda e: self._model_changed())

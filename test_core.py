@@ -91,7 +91,7 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(updater.parse_build_number("build-7"), 7)
         self.assertIsNone(updater.parse_build_number("v1.0"))
         self.assertIsNone(updater.parse_build_number(None))
-        self.assertGreaterEqual(APP_BUILD, 11)
+        self.assertGreaterEqual(APP_BUILD, 12)
     def test_select_asset(self):
         rel = {"assets": [{"name": "other.zip"}, {"name": updater.ASSET_NAME, "url": "u"}]}
         self.assertEqual(updater.select_asset(rel)["url"], "u")
@@ -164,8 +164,8 @@ class TestSymbolCommands(unittest.TestCase):
 
 class TestModelLabels(unittest.TestCase):
     def test_labels_roundtrip(self):
-        self.assertEqual(model_label("small"), "Prime (small)")
-        self.assertEqual(model_from_label("Ultra Max (large-v3)"), "large-v3")
+        self.assertEqual(model_label("small"), "Prime \u2014 Small \u00b7 Recommended \u00b7 500MB")
+        self.assertEqual(model_from_label("Ultra \u2014 Large-v3 \u00b7 Best \u00b7 3GB"), "large-v3")
         self.assertEqual(model_from_label("small"), "small")
 
 if __name__ == "__main__":
