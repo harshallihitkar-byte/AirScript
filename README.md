@@ -82,3 +82,5 @@ Build 11: Title Case options, cooler model names (Swift/Swift Plus/Prime/Ultra/U
 Build 12: model names locked as Swift Mini (Tiny, Fastest, 75MB), Swift (Base, Fast, 145MB), Prime (Small, Recommended, 500MB), Prime Max (Medium, More Accurate, 1.5GB), Ultra (Large-v3, Best, 3GB). Config values unchanged.
 
 Build 13: updater rewritten as cmd/batch with visible log in the app folder (hidden PowerShell installer was silently blocked on Harshal's PC -- no log, update looped). NOTE: build-9..12 installs still carry the PowerShell installer, so updating TO build-13 needs one manual unzip-replace; build-13 onward auto-updates via batch.
+
+Build 14: selecting a model no longer downloads it automatically. If the selected model is not on disk, a **Download Model** button appears under the model picker; clicking it downloads with a progress bar showing percent and MB/GB done. Models download into a `models` folder beside the exe (models already in the Hugging Face cache from earlier builds are detected and reused). Dictating with a model that is not downloaded prompts to press Download Model instead of downloading silently. Dropdown arrow is now a proper square button.

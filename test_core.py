@@ -2,7 +2,9 @@ import json, os, tempfile, unittest, zipfile
 import updater
 from core import APP_BUILD
 from core import (Config, apply_symbol_commands, clean_text,
-                  model_from_label, model_label,
+                  download_percent, downloaded_model_path, format_bytes,
+                  is_model_downloaded, local_model_dir,
+                  model_from_label, model_label, model_repo_id,
                   normalize_vocabulary, parse_hotkey,
                   transcribe_options, trim_silence, vocabulary_prompt)
 
@@ -168,6 +170,47 @@ class TestModelLabels(unittest.TestCase):
         self.assertEqual(model_label("small"), "Prime \u2014 Small \u00b7 Recommended \u00b7 500MB")
         self.assertEqual(model_from_label("Ultra \u2014 Large-v3 \u00b7 Best \u00b7 3GB"), "large-v3")
         self.assertEqual(model_from_label("small"), "small")
+
+class TestModelDownload(unittest.TestCase):
+    def test_repo_id(self):
+        self.assertEqual(model_repo_id("small"), "Systran/faster-whisper-small")
+        self.assertEqual(model_repo_id("large-v3"),
+                         "Systran/faster-whisper-large-v3")
+
+    def test_not_downloaded_anywhere(self):
+        with tempfile.TemporaryDirectory() as base, \
+                tempfile.TemporaryDirectory() as home:
+            self.assertFalse(is_model_downloaded("small", base, env={}, home=home))
+            self.assertIsNone(downloaded_model_path("small", base, env={}, home=home))
+
+    def test_local_models_folder_counts(self):
+        with tempfile.TemporaryDirectory() as base, \
+                tempfile.TemporaryDirectory() as home:
+            path = local_model_dir(base, "medium")
+            os.makedirs(path)
+            open(os.path.join(path, "model.bin"), "wb").close()
+            self.assertTrue(is_model_downloaded("medium", base, env={}, home=home))
+            self.assertEqual(downloaded_model_path("medium", base, env={}, home=home), path)
+            self.assertFalse(is_model_downloaded("small", base, env={}, home=home))
+
+    def test_hf_cache_from_earlier_builds_counts(self):
+        with tempfile.TemporaryDirectory() as base, \
+                tempfile.TemporaryDirectory() as home:
+            snap = os.path.join(home, ".cache", "huggingface", "hub",
+                                "models--Systran--faster-whisper-small",
+                                "snapshots", "abc123")
+            os.makedirs(snap)
+            open(os.path.join(snap, "model.bin"), "wb").close()
+            self.assertEqual(
+                downloaded_model_path("small", base, env={}, home=home), snap)
+
+    def test_progress_math(self):
+        self.assertEqual(download_percent(0, 100), 0)
+        self.assertEqual(download_percent(42, 100), 42)
+        self.assertEqual(download_percent(150, 100), 100)
+        self.assertEqual(download_percent(10, 0), 0)
+        self.assertEqual(format_bytes(500 * 1024 * 1024), "500.0 MB")
+        self.assertEqual(format_bytes(1536 * 1024 * 1024), "1.5 GB")
 
 if __name__ == "__main__":
     unittest.main()

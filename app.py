@@ -5,9 +5,11 @@ Config: config.json beside this file. Log: airscript.log beside this file.
 import json, logging, math, os, queue, sys, threading, time, tkinter as tk
 from tkinter import ttk
 
-from core import (APP_BUILD, Config, apply_symbol_commands, clean_text,
-                  normalize_vocabulary,
-                  model_from_label, model_label, parse_hotkey,
+from core import (APP_BUILD, Config, MODEL_FILES, apply_symbol_commands,
+                  clean_text, download_percent, downloaded_model_path,
+                  format_bytes, is_model_downloaded, local_model_dir,
+                  model_from_label, model_label, model_repo_id,
+                  normalize_vocabulary, parse_hotkey,
                   transcribe_options, trim_silence, MODELS, MODEL_LABELS)
 import updater
 
@@ -311,6 +313,10 @@ class Dictation:
         self._update_info = None
         self._update_btn = None
         self._updating = False
+        self._model_btn = None        # Download Model button (if missing)
+        self._model_state = None      # label beside it / progress text
+        self._model_bar = None        # download progress bar
+        self._downloading_model = None
         self.tray = None
         self.overlay = Overlay(root, self.theme)
         self._build_ui()
@@ -362,9 +368,16 @@ class Dictation:
             style.theme_use("clam")
         except tk.TclError:
             pass
+        # arrowsize + padding make the dropdown arrow a proper square
+        # button (was a tiny sliver), matching the field height.
         style.configure("AirScript.TCombobox", fieldbackground=t["card"], background=t["soft"],
                         foreground=t["ink"], bordercolor=t["edge"], arrowcolor=t["accent"],
-                        lightcolor=t["card"], darkcolor=t["card"], padding=4)
+                        lightcolor=t["card"], darkcolor=t["card"],
+                        arrowsize=26, padding=(8, 7))
+        style.configure("AirScript.Horizontal.TProgressbar",
+                        troughcolor=t["soft"], background=t["accent"],
+                        bordercolor=t["edge"], lightcolor=t["accent"],
+                        darkcolor=t["accent"], thickness=14)
         style.map("AirScript.TCombobox",
                   fieldbackground=[("readonly", t["card"])],
                   foreground=[("readonly", t["ink"])])
@@ -400,10 +413,26 @@ class Dictation:
         tk.Label(row, text="Model", font=(SERIF, 12, "bold"),
                  bg=t["bg"], fg=t["sub"]).pack(side="left", padx=(0, 8))
         box = ttk.Combobox(row, textvariable=self.model_var, values=[MODEL_LABELS[m] for m in MODELS],
-                           state="readonly", width=38, style="AirScript.TCombobox",
+                           state="readonly", width=36, style="AirScript.TCombobox",
                            font=(SANS, 11))
-        box.pack(side="left")
+        box.pack(side="left", fill="x", expand=True)
         box.bind("<<ComboboxSelected>>", lambda e: self._model_changed())
+        # Model download row: selecting a model never downloads it. If it
+        # is not on disk yet, a Download Model button appears here; while
+        # downloading, a progress bar + percent/MB replaces it.
+        dl = tk.Frame(r, bg=t["bg"]); dl.pack(fill="x", padx=28, pady=(10, 0))
+        self._model_state = tk.Label(dl, text="", font=(SANS, 10),
+                                     bg=t["bg"], fg=t["sub"], anchor="w")
+        self._model_state.pack(side="left", fill="x", expand=True)
+        self._model_bar = ttk.Progressbar(
+            dl, style="AirScript.Horizontal.TProgressbar",
+            mode="determinate", maximum=100, length=170)
+        self._model_btn = tk.Button(
+            dl, text="Download Model", command=self._download_model_clicked,
+            font=(SERIF, 12, "bold"), bg=t["accent"], fg="#ffffff",
+            activebackground=t["accent_dark"], activeforeground="#ffffff",
+            relief="flat", bd=0, padx=14, pady=5, cursor="hand2")
+        self._refresh_model_row()
         # custom vocabulary: names/terms Whisper should prefer
         vocab = tk.Frame(r, bg=t["bg"]); vocab.pack(fill="x", padx=28, pady=(16, 0))
         tk.Label(vocab, text="Custom Vocabulary", font=(SERIF, 12, "bold"),
@@ -557,8 +586,129 @@ class Dictation:
         except Exception: log.exception("config save failed")
 
     def _model_changed(self):
+        # Selecting a model only saves the choice -- it never downloads.
         self.cfg.model, self.model = model_from_label(self.model_var.get()), None
-        self._save_cfg(); self._set(f"Model set to {model_label(self.cfg.model)} (loads on next dictation).")
+        self._save_cfg()
+        self._refresh_model_row()
+        if is_model_downloaded(self.cfg.model, BASE):
+            self._set(f"Model set to {model_label(self.cfg.model)} \u2014 ready.")
+        else:
+            self._set(f"{model_label(self.cfg.model)} is not downloaded yet. "
+                      "Press Download Model when you want it.")
+
+    def _refresh_model_row(self):
+        """Show Download Model button only when the selected model is
+        missing; progress bar while it downloads; 'Downloaded' when ready.
+        Tk thread only."""
+        if self._model_btn is None:
+            return
+        try:
+            self._model_bar.pack_forget()
+            if self._downloading_model:
+                self._model_btn.pack_forget()
+                self._model_bar.pack(side="right")
+            elif is_model_downloaded(self.cfg.model, BASE):
+                self._model_btn.pack_forget()
+                self._model_state.configure(
+                    text=f"\u2713 {model_label(self.cfg.model).split(' \u2014')[0]} downloaded")
+            else:
+                self._model_state.configure(text="Not downloaded yet")
+                self._model_btn.pack(side="right")
+        except tk.TclError:
+            pass
+
+    def _download_model_clicked(self):
+        if self._downloading_model:
+            return
+        model = self.cfg.model
+        if is_model_downloaded(model, BASE):
+            self._refresh_model_row()
+            return
+        self._downloading_model = model
+        self._refresh_model_row()
+        self._model_progress(model, 0, 0)
+        threading.Thread(target=self._download_model, args=(model,),
+                         daemon=True).start()
+
+    def _model_progress(self, model, done, total):
+        """Progress bar + percent/MB text. Safe from worker thread."""
+        pct = download_percent(done, total)
+        text = (f"Downloading {model_label(model).split(' \u2014')[0]}\u2026 "
+                f"{pct}%  ({format_bytes(done)} / {format_bytes(total)})"
+                if total else
+                f"Downloading {model_label(model).split(' \u2014')[0]}\u2026 "
+                f"{format_bytes(done)}")
+        def apply():
+            try:
+                if self._model_bar is not None:
+                    self._model_bar.configure(value=pct)
+                if self._model_state is not None:
+                    self._model_state.configure(text=text)
+            except tk.TclError:
+                pass
+        self.root.after(0, apply)
+
+    def _download_model(self, model):
+        """Download the model files from Hugging Face into
+        BASE/models/faster-whisper-<model> with real byte progress.
+        Only ever runs from the Download Model button."""
+        import shutil, urllib.request
+        repo = model_repo_id(model)
+        dest = local_model_dir(BASE, model)
+        partial = dest + ".partial"
+        try:
+            # File list + sizes from the HF API; fall back to known names.
+            files = []
+            try:
+                req = urllib.request.Request(
+                    f"https://huggingface.co/api/models/{repo}",
+                    headers={"User-Agent": "AirScript"})
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    info = json.loads(resp.read().decode("utf-8"))
+                files = [(s["rfilename"], s.get("size") or 0)
+                         for s in info.get("siblings", [])
+                         if s.get("rfilename") in MODEL_FILES]
+            except Exception:
+                log.exception("model file list lookup failed; using defaults")
+            if not files:
+                files = [(name, 0) for name in
+                         ("config.json", "model.bin", "tokenizer.json",
+                          "vocabulary.txt")]
+            total = sum(size for _, size in files)
+            shutil.rmtree(partial, ignore_errors=True)
+            os.makedirs(partial, exist_ok=True)
+            done = 0
+            for name, _size in files:
+                url = f"https://huggingface.co/{repo}/resolve/main/{name}"
+                req = urllib.request.Request(
+                    url, headers={"User-Agent": "AirScript"})
+                with urllib.request.urlopen(req, timeout=60) as resp, \
+                        open(os.path.join(partial, name), "wb") as out:
+                    if not total:
+                        total = int(resp.headers.get("Content-Length") or 0)
+                    while True:
+                        chunk = resp.read(1024 * 256)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        done += len(chunk)
+                        self._model_progress(model, done, total)
+            if not os.path.isfile(os.path.join(partial, "model.bin")):
+                raise IOError("model.bin missing after download")
+            shutil.rmtree(dest, ignore_errors=True)
+            os.replace(partial, dest)
+            log.info("model %s downloaded to %s (%s)", model, dest,
+                     format_bytes(done))
+            self._downloading_model = None
+            self.root.after(0, self._refresh_model_row)
+            self._set(f"{model_label(model)} downloaded \u2014 ready to dictate.")
+        except Exception:
+            log.exception("model download failed")
+            shutil.rmtree(partial, ignore_errors=True)
+            self._downloading_model = None
+            self.root.after(0, self._refresh_model_row)
+            self._set("Model download failed \u2014 check internet and "
+                      "press Download Model again.")
 
     def _vocab_saved(self, quiet=False):
         terms = normalize_vocabulary(self.vocab_var.get())
@@ -764,10 +914,19 @@ class Dictation:
     # ---------- transcribe / paste ----------
     def _load_model(self):
         if self.model is None:
+            path = downloaded_model_path(self.cfg.model, BASE)
+            if path is None:
+                # Never auto-download on dictation: user presses the
+                # Download Model button in the window when ready.
+                self._set(f"{model_label(self.cfg.model)} is not downloaded. "
+                          "Open AirScript and press Download Model.")
+                self.root.after(0, self.root.deiconify)
+                self.root.after(0, self._refresh_model_row)
+                return None
             self.overlay.show_transcribing("Loading model...")
-            self._set(f"Loading Whisper {self.cfg.model} (first run downloads model)...")
+            self._set(f"Loading {model_label(self.cfg.model)}\u2026")
             from faster_whisper import WhisperModel
-            self.model = WhisperModel(self.cfg.model, device="cpu", compute_type="int8")
+            self.model = WhisperModel(path, device="cpu", compute_type="int8")
         return self.model
 
     def _transcribe(self):
@@ -788,6 +947,8 @@ class Dictation:
             self.overlay.show_transcribing()
             self._set("Transcribing locally...")
             model = self._load_model()
+            if model is None:  # not downloaded; status already explains
+                return
             # hotwords only when this faster-whisper build supports it;
             # initial_prompt carries the vocabulary either way.
             import inspect
@@ -833,14 +994,14 @@ def main():
         try: cfg.save(CONFIG_PATH)
         except Exception: log.exception("could not write default config")
     _register_bundled_fonts()
-    root = tk.Tk(); root.title("AirScript"); root.geometry("460x940")
+    root = tk.Tk(); root.title("AirScript"); root.geometry("460x980")
     try:
         from tkinter import font as tkfont
         if "Lora" not in tkfont.families(root):
             SERIF = "Georgia"
     except Exception:
         pass
-    root.minsize(440, 900)
+    root.minsize(440, 940)
     Dictation(root, cfg); root.mainloop()
 
 if __name__ == "__main__":

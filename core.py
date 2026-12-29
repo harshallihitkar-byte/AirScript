@@ -18,9 +18,74 @@ def model_label(model):
 
 def model_from_label(label):
     return MODEL_BY_LABEL.get(label, label)
+
+# faster-whisper model repos on Hugging Face (Systran conversions).
+def model_repo_id(model):
+    return f"Systran/faster-whisper-{model}"
+
+# Files a faster-whisper model folder needs; anything else in the repo
+# (README, .gitattributes) is skipped when downloading manually.
+MODEL_FILES = ("config.json", "model.bin", "tokenizer.json",
+               "vocabulary.txt", "vocabulary.json",
+               "preprocessor_config.json")
+
+def local_model_dir(base_dir, model):
+    """Where the in-app Download button puts a model: beside the exe,
+    so updates (which preserve config, not the models folder copy step
+    overwriting it -- robocopy /E never deletes extra files) keep it."""
+    return os.path.join(base_dir, "models", f"faster-whisper-{model}")
+
+def _hf_cache_dirs(env=None, home=None):
+    env = os.environ if env is None else env
+    home = os.path.expanduser("~") if home is None else home
+    dirs = []
+    if env.get("HF_HUB_CACHE"):
+        dirs.append(env["HF_HUB_CACHE"])
+    if env.get("HF_HOME"):
+        dirs.append(os.path.join(env["HF_HOME"], "hub"))
+    if env.get("HUGGINGFACE_HUB_CACHE"):
+        dirs.append(env["HUGGINGFACE_HUB_CACHE"])
+    dirs.append(os.path.join(home, ".cache", "huggingface", "hub"))
+    return dirs
+
+def downloaded_model_path(model, base_dir, env=None, home=None):
+    """Path to an already-downloaded model, or None. Checks the app's
+    own models folder first, then the Hugging Face cache where
+    faster-whisper put models downloaded by earlier builds. Pure
+    filesystem check -- never triggers a download."""
+    local = local_model_dir(base_dir, model)
+    if os.path.isfile(os.path.join(local, "model.bin")):
+        return local
+    repo_folder = "models--" + model_repo_id(model).replace("/", "--")
+    for cache in _hf_cache_dirs(env, home):
+        snapshots = os.path.join(cache, repo_folder, "snapshots")
+        try:
+            names = sorted(os.listdir(snapshots))
+        except OSError:
+            continue
+        for name in names:
+            path = os.path.join(snapshots, name)
+            if os.path.isfile(os.path.join(path, "model.bin")):
+                return path
+    return None
+
+def is_model_downloaded(model, base_dir, env=None, home=None):
+    return downloaded_model_path(model, base_dir, env, home) is not None
+
+def format_bytes(n):
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
+        n /= 1024
+
+def download_percent(done, total):
+    if not total or total <= 0:
+        return 0
+    return max(0, min(100, int(done * 100 / total)))
 # Release build number: GitHub tag is build-<n>; bump before each push
 # so the shipped exe knows its own version for the update check.
-APP_BUILD = 13
+APP_BUILD = 14
 MODIFIERS = {"ctrl", "alt", "shift", "win"}
 # keys allowed as the non-modifier part of a hotkey
 NAMED_KEYS = {"space", "tab", "caps lock", "f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"}
