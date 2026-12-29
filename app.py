@@ -335,10 +335,20 @@ class Dictation:
                 child.destroy()
         t = self.t
         r.configure(bg=t["bg"])
+        # Theme toggle, top right: sun in light mode, moon in dark.
+        top = tk.Frame(r, bg=t["bg"]); top.pack(fill="x", padx=28, pady=(14, 0))
+        def _flip_theme():
+            self.dark.set(not self.dark.get()); self._theme_changed()
+        tk.Button(top, text=("\u263e Theme" if self.dark.get() else "\u2600 Theme"),
+                  command=_flip_theme, font=(SERIF, 12, "bold"),
+                  bg=t["card"], fg=t["ink"], activebackground=t["soft"],
+                  activeforeground=t["ink"], relief="flat", bd=0,
+                  highlightbackground=t["edge"], highlightthickness=1,
+                  padx=12, pady=5, cursor="hand2").pack(side="right")
         # gold mic medallion
         logo = tk.Canvas(r, width=84, height=84, bg=t["bg"],
                          highlightthickness=0, bd=0)
-        logo.pack(pady=(26, 4))
+        logo.pack(pady=(6, 4))
         logo.create_oval(4, 4, 80, 80, fill=t["soft"], outline=t["accent"], width=1)
         logo.create_oval(34, 18, 50, 44, fill=self.t["accent"], outline="")          # mic head
         logo.create_arc(27, 30, 57, 58, start=180, extent=180,
@@ -368,12 +378,12 @@ class Dictation:
             style.theme_use("clam")
         except tk.TclError:
             pass
-        # arrowsize + padding make the dropdown arrow a proper square
-        # button (was a tiny sliver), matching the field height.
+        # Small normal triangle (arrowsize) inside a proper square
+        # arrow button kept by the padding, matching field height.
         style.configure("AirScript.TCombobox", fieldbackground=t["card"], background=t["soft"],
                         foreground=t["ink"], bordercolor=t["edge"], arrowcolor=t["accent"],
                         lightcolor=t["card"], darkcolor=t["card"],
-                        arrowsize=26, padding=(8, 7))
+                        arrowsize=14, padding=(10, 8))
         style.configure("AirScript.Horizontal.TProgressbar",
                         troughcolor=t["soft"], background=t["accent"],
                         bordercolor=t["edge"], lightcolor=t["accent"],
@@ -405,9 +415,6 @@ class Dictation:
         tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
         self._toggle_row(card, "Restore Clipboard",
                          "Put your old clipboard back after paste", self.restore)
-        tk.Frame(card, bg=t["edge"], height=1).pack(fill="x", padx=18)
-        self._toggle_row(card, "Dark Mode", "Dark Glass Blue theme", self.dark,
-                         on_flip=self._theme_changed)
         # model + actions
         row = tk.Frame(r, bg=t["bg"]); row.pack(fill="x", padx=28)
         tk.Label(row, text="Model", font=(SERIF, 12, "bold"),
@@ -998,14 +1005,14 @@ def main():
         try: cfg.save(CONFIG_PATH)
         except Exception: log.exception("could not write default config")
     _register_bundled_fonts()
-    root = tk.Tk(); root.title("AirScript"); root.geometry("560x980")
+    root = tk.Tk(); root.title("AirScript"); root.geometry("560x940")
     try:
         from tkinter import font as tkfont
         if "Lora" not in tkfont.families(root):
             SERIF = "Georgia"
     except Exception:
         pass
-    root.minsize(540, 940)
+    root.minsize(540, 900)
     Dictation(root, cfg); root.mainloop()
 
 if __name__ == "__main__":
