@@ -1,11 +1,8 @@
 """AirScript auto-updater: check GitHub releases, download, stage, install.
 
-Private-repo reality: harshallihitkar-byte/AirScript is private, so the
-unauthenticated GitHub API returns 404. The updater therefore works only
-when the user saves a fine-grained, read-only token (Contents: read, this
-repo only) in the app, or if the repo is later made public. No token is
-ever bundled with the app. Without access it fails gracefully and the
-manual unzip-replace route still works.
+The repo (harshallihitkar-byte/AirScript) is public, so releases are
+visible without any token. If access is refused it fails gracefully and
+the manual unzip-replace route still works.
 """
 import json, os, re, shutil, subprocess, sys, tempfile, urllib.error
 import urllib.request, zipfile
@@ -21,7 +18,7 @@ class UpdateError(Exception):
 
 
 class UpdateAccessError(UpdateError):
-    """GitHub refused: private repo and no/invalid token."""
+    """GitHub refused the release check/download."""
 
 
 def parse_build_number(tag):
@@ -37,29 +34,27 @@ def select_asset(release):
     return None
 
 
-def _request(url, token="", accept="application/vnd.github+json"):
+def _request(url, accept="application/vnd.github+json"):
     req = urllib.request.Request(url, headers={
         "Accept": accept,
         "User-Agent": "AirScript-updater",
         "X-GitHub-Api-Version": "2022-11-28",
     })
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
     return req
 
 
-def check_latest(current_build, token="", timeout=15):
+def check_latest(current_build, timeout=15):
     """Return dict(build, tag, asset_url, asset_size, html_url, newer).
-    Raises UpdateAccessError on 401/403/404 (private repo / bad token)."""
+    Raises UpdateAccessError on 401/403/404."""
     try:
-        with urllib.request.urlopen(_request(API_LATEST, token),
+        with urllib.request.urlopen(_request(API_LATEST),
                                     timeout=timeout) as resp:
             release = json.load(resp)
     except urllib.error.HTTPError as e:
         if e.code in (401, 403, 404):
             raise UpdateAccessError(
-                "GitHub would not show the release (private repo). "
-                "Save a read-only token below, or update manually.") from e
+                "GitHub would not show the release. "
+                "Update manually from the releases page.") from e
         raise UpdateError(f"GitHub check failed (HTTP {e.code}).") from e
     except Exception as e:
         raise UpdateError(f"Could not reach GitHub: {e}") from e
@@ -70,16 +65,16 @@ def check_latest(current_build, token="", timeout=15):
     return {
         "build": build,
         "tag": release.get("tag_name"),
-        "asset_api_url": asset.get("url"),          # works with token auth
+        "asset_api_url": asset.get("url"),
         "asset_size": asset.get("size", 0),
         "html_url": release.get("html_url", ""),
         "newer": build > int(current_build),
     }
 
 
-def download_asset(info, token, dest_path, progress=None, timeout=60):
-    """Download the release zip via the API asset URL (token-safe)."""
-    req = _request(info["asset_api_url"], token,
+def download_asset(info, dest_path, progress=None, timeout=60):
+    """Download the release zip via the API asset URL."""
+    req = _request(info["asset_api_url"],
                    accept="application/octet-stream")
     total = info.get("asset_size") or 0
     done = 0
@@ -97,7 +92,7 @@ def download_asset(info, token, dest_path, progress=None, timeout=60):
     except urllib.error.HTTPError as e:
         if e.code in (401, 403, 404):
             raise UpdateAccessError(
-                "GitHub refused the download (private repo / token).") from e
+                "GitHub refused the download.") from e
         raise UpdateError(f"Download failed (HTTP {e.code}).") from e
     except Exception as e:
         raise UpdateError(f"Download failed: {e}") from e
@@ -162,7 +157,7 @@ if ($LASTEXITCODE -ge 8) {{
   # copy failed: roll back from backup
   robocopy $backup $base /E /NFL /NDL /NJH /NJS | Out-Null
 }}
-# restore preserved user files (config incl. vocabulary/token, log)
+# restore preserved user files (config incl. vocabulary, log)
 foreach ($name in $saved.Keys) {{
   [IO.File]::WriteAllBytes((Join-Path $base $name), $saved[$name])
 }}

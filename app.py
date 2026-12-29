@@ -306,7 +306,6 @@ class Dictation:
         self._capture_btn = None
         self.hotkey_var = tk.StringVar(value=cfg.hotkey)
         self.vocab_var = tk.StringVar(value=getattr(cfg, "custom_vocabulary", ""))
-        self.token_var = tk.StringVar(value=getattr(cfg, "github_token", ""))
         self._update_info = None
         self._update_btn = None
         self._updating = False
@@ -440,8 +439,7 @@ class Dictation:
                   relief="flat", bd=0, highlightbackground=t["edge"],
                   highlightthickness=1, padx=14, pady=5,
                   cursor="hand2").pack(side="left", padx=(10, 0))
-        # updates: version, check/install button, optional read-only token
-        # (repo is private, so GitHub needs the token to show releases)
+        # updates: version + check/install button (public repo, no token)
         upd = tk.Frame(r, bg=t["bg"]); upd.pack(fill="x", padx=28, pady=(16, 0))
         tk.Label(upd, text=f"Version build-{APP_BUILD}", font=(SERIF, 12, "bold"),
                  bg=t["bg"], fg=t["sub"]).pack(side="left")
@@ -452,22 +450,6 @@ class Dictation:
             relief="flat", bd=0, highlightbackground=t["edge"],
             highlightthickness=1, padx=14, pady=5, cursor="hand2")
         self._update_btn.pack(side="right")
-        tok = tk.Frame(r, bg=t["bg"]); tok.pack(fill="x", padx=28, pady=(8, 0))
-        tk.Entry(tok, textvariable=self.token_var, show="\u2022",
-                 font=(SANS, 10), bg=t["card"], fg=t["ink"],
-                 insertbackground=t["ink"], relief="flat", bd=0,
-                 highlightbackground=t["edge"], highlightthickness=1
-                 ).pack(side="left", fill="x", expand=True, ipady=5)
-        tk.Button(tok, text="Save token", command=self._token_saved,
-                  font=(SERIF, 11, "bold"), bg=t["card"], fg=t["ink"],
-                  activebackground=t["soft"], activeforeground=t["ink"],
-                  relief="flat", bd=0, highlightbackground=t["edge"],
-                  highlightthickness=1, padx=12, pady=4,
-                  cursor="hand2").pack(side="right", padx=(10, 0))
-        tk.Label(r, text="Update token: fine-grained GitHub token, AirScript repo only, "
-                         "Contents read-only. Stored only in config.json on this PC.",
-                 font=(SANS, 9), bg=t["bg"], fg=t["faint"], wraplength=400,
-                 justify="left", anchor="w").pack(fill="x", padx=28, pady=(4, 0))
         tk.Label(r, textvariable=self.status, wraplength=390,
                  font=(SANS, 10), bg=t["bg"], fg=t["sub"]).pack(pady=(16, 10), padx=28)
         r.protocol("WM_DELETE_WINDOW", self._hide)
@@ -610,15 +592,6 @@ class Dictation:
                       else "Custom vocabulary cleared.")
 
     # ---------- updates ----------
-    def _token_saved(self):
-        self.cfg.github_token = self.token_var.get().strip()
-        self.token_var.set(self.cfg.github_token)
-        self._save_cfg()
-        self._set("Update token saved." if self.cfg.github_token
-                  else "Update token cleared.")
-        if self.cfg.github_token:
-            threading.Thread(target=self._check_updates, daemon=True).start()
-
     def _update_clicked(self):
         if self._updating:
             return
@@ -628,10 +601,8 @@ class Dictation:
             threading.Thread(target=self._check_updates, daemon=True).start()
 
     def _check_updates(self, silent=False):
-        token = getattr(self.cfg, "github_token", "") or os.environ.get(
-            "AIRSCRIPT_GITHUB_TOKEN", "")
         try:
-            info = updater.check_latest(APP_BUILD, token)
+            info = updater.check_latest(APP_BUILD)
         except updater.UpdateError as e:
             log.info("update check: %s", e)
             if not silent:
@@ -660,15 +631,13 @@ class Dictation:
             self._set("Finish dictating first, then update.")
             return
         self._updating = True
-        token = getattr(self.cfg, "github_token", "") or os.environ.get(
-            "AIRSCRIPT_GITHUB_TOKEN", "")
         try:
             self._save_cfg()  # config is preserved across the update
             work = tempfile.mkdtemp(prefix="airscript-update-")
             zip_path = os.path.join(work, updater.ASSET_NAME)
             self._set(f"Downloading build-{info['build']}...")
             updater.download_asset(
-                info, token, zip_path,
+                info, zip_path,
                 progress=lambda pct: self._set(
                     f"Downloading build-{info['build']}... {pct}%"))
             staging = updater.stage_zip(zip_path, os.path.join(work, "new"))
@@ -867,14 +836,14 @@ def main():
         try: cfg.save(CONFIG_PATH)
         except Exception: log.exception("could not write default config")
     _register_bundled_fonts()
-    root = tk.Tk(); root.title("AirScript"); root.geometry("460x940")
+    root = tk.Tk(); root.title("AirScript"); root.geometry("460x870")
     try:
         from tkinter import font as tkfont
         if "Lora" not in tkfont.families(root):
             SERIF = "Georgia"
     except Exception:
         pass
-    root.minsize(440, 900)
+    root.minsize(440, 830)
     Dictation(root, cfg); root.mainloop()
 
 if __name__ == "__main__":

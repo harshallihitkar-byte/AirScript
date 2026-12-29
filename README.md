@@ -28,7 +28,6 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `restore_clipboard` | `true` | Put your old clipboard back after pasting |
 | `min_seconds` | `0.3` | Ignore taps shorter than this |
 | `custom_vocabulary` | `""` | Names/terms to prefer, comma separated (also editable in app) |
-| `github_token` | `""` | Optional read-only token for update check (see Updates) |
 
 Window has Cleanup / Restore / Dark-mode toggles, a model picker, a
 **Custom vocabulary** field (names/terms Whisper should prefer) and a
@@ -63,14 +62,8 @@ The window shows **Version build-N** and a **Check for updates** button
 (also checked silently on start). A newer GitHub release turns it into
 **Download & install**: the zip downloads, AirScript quits, a script backs
 up the current folder to `<folder>.backup-buildN`, copies the new build
-over, restores your `config.json` (hotkey/theme/vocabulary/token) and log,
+over, restores your `config.json` (hotkey/theme/vocabulary) and log,
 then restarts AirScript.
 
-**Private-repo limit:** the GitHub repo is private, so without a token
-GitHub returns 404 and the check cannot see releases. Create a
-fine-grained personal access token (GitHub → Settings → Developer
-settings → Fine-grained tokens) limited to the **AirScript repository
-only** with **Contents: Read-only**, paste it in the app's token field and
-Save token. It is stored only in `config.json` on your PC, never in the
-repo. If the repo is ever made public, no token is needed. Manual
+The repo is public, so no token is needed for updates. Manual
 unzip-and-replace always still works.

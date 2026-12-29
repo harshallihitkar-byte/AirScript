@@ -89,7 +89,7 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(updater.parse_build_number("build-7"), 7)
         self.assertIsNone(updater.parse_build_number("v1.0"))
         self.assertIsNone(updater.parse_build_number(None))
-        self.assertGreaterEqual(APP_BUILD, 7)
+        self.assertGreaterEqual(APP_BUILD, 8)
     def test_select_asset(self):
         rel = {"assets": [{"name": "other.zip"}, {"name": updater.ASSET_NAME, "url": "u"}]}
         self.assertEqual(updater.select_asset(rel)["url"], "u")
@@ -118,11 +118,13 @@ class TestUpdater(unittest.TestCase):
         self.assertIn("config.json", script)
         self.assertIn("1234", script)
         self.assertIn("Start-Process", script)
-    def test_token_config_roundtrip(self):
+    def test_old_config_with_token_key_still_loads(self):
+        # build-7 configs may carry a github_token key; it is ignored now
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "config.json")
-            Config(github_token="  abc  ").save(p)
-            self.assertEqual(Config.load(p).github_token, "abc")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write('{"hotkey": "ctrl+alt", "github_token": "abc"}')
+            self.assertEqual(Config.load(p).hotkey, "ctrl+alt")
 
 if __name__ == "__main__":
     unittest.main()
