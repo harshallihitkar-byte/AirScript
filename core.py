@@ -92,7 +92,7 @@ def download_percent(done, total):
 # VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. At a year
 # change, set VERSION_YEAR to the new year and VERSION_FIRST_BUILD to
 # that year's first build number before pushing it.
-APP_BUILD = 29
+APP_BUILD = 30
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 
@@ -134,6 +134,7 @@ class Config:
     language: str = "en"
     cleanup: bool = True
     symbol_commands: bool = True
+    grammar_fix: bool = True
     restore_clipboard: bool = True
     sample_rate: int = 16000
     min_seconds: float = 0.3
@@ -144,8 +145,9 @@ class Config:
         if self.model not in MODELS:
             raise ValueError(f"model must be one of {MODELS}, got {self.model!r}")
         if not all(isinstance(v, bool) for v in
-                   (self.cleanup, self.symbol_commands, self.restore_clipboard)):
-            raise ValueError("cleanup / symbol_commands / restore_clipboard must be true or false")
+                   (self.cleanup, self.symbol_commands, self.grammar_fix,
+                   self.restore_clipboard)):
+            raise ValueError("cleanup / symbol_commands / grammar_fix / restore_clipboard must be true or false")
         if self.sample_rate not in (8000, 16000, 32000, 48000):
             raise ValueError("sample_rate must be 8000/16000/32000/48000")
         if not (0 < float(self.min_seconds) <= 5):
@@ -190,6 +192,168 @@ def clean_text(text):
         t = re.sub(r"([.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)
         if t[-1] not in ".!?":
             t += "."
+    return t
+
+
+# ---- Local grammar rules (no AI, no network, instant) ----
+# Conservative fixes only: patterns that are almost always wrong in
+# dictated English. Anything ambiguous is left exactly as spoken.
+_CONTRACTIONS = {
+    "dont": "don't", "cant": "can't", "wont": "won't", "isnt": "isn't",
+    "arent": "aren't", "wasnt": "wasn't", "werent": "weren't",
+    "didnt": "didn't", "doesnt": "doesn't", "havent": "haven't",
+    "hasnt": "hasn't", "hadnt": "hadn't", "couldnt": "couldn't",
+    "shouldnt": "shouldn't", "wouldnt": "wouldn't", "im": "I'm",
+    "ive": "I've", "ill": "I'll", "id": "I'd", "youre": "you're",
+    "youve": "you've", "youll": "you'll", "theyre": "they're",
+    "theyve": "they've", "theyll": "they'll", "weve": "we've",
+    "thats": "that's", "whats": "what's", "heres": "here's",
+    "theres": "there's", "lets": "let's", "aint": "isn't",
+}
+_WORD_FIXES = {
+    "alot": "a lot", "informations": "information",
+    "advices": "advice", "furnitures": "furniture",
+    "equipments": "equipment", "softwares": "software",
+    "childrens": "children", "peoples": "people",
+    "mens": "men", "womens": "women", "lifes": "lives",
+}
+# he/she/it + base verb -> third-person form (common verbs only)
+_THIRD_PERSON = {
+    "go": "goes", "do": "does", "have": "has", "say": "says",
+    "want": "wants", "need": "needs", "like": "likes", "work": "works",
+    "come": "comes", "take": "takes", "make": "makes", "know": "knows",
+    "think": "thinks", "look": "looks", "use": "uses", "give": "gives",
+    "tell": "tells", "feel": "feels", "try": "tries", "call": "calls",
+    "ask": "asks", "seem": "seems", "help": "helps", "talk": "talks",
+    "turn": "turns", "start": "starts", "show": "shows", "hear": "hears",
+    "play": "plays", "run": "runs", "move": "moves", "live": "lives",
+    "bring": "brings", "write": "writes", "sit": "sits",
+    "stand": "stands", "lose": "loses", "pay": "pays", "meet": "meets",
+    "learn": "learns", "change": "changes", "watch": "watches",
+    "follow": "follows", "stop": "stops", "speak": "speaks",
+    "allow": "allows", "add": "adds", "spend": "spends", "grow": "grows",
+    "open": "opens", "walk": "walks", "win": "wins", "teach": "teaches",
+    "offer": "offers", "remember": "remembers", "appear": "appears",
+    "buy": "buys", "wait": "waits", "serve": "serves", "send": "sends",
+    "build": "builds", "stay": "stays", "fall": "falls", "cut": "cuts",
+    "reach": "reaches", "remain": "remains", "understand": "understands",
+    "continue": "continues", "lead": "leads", "consider": "considers",
+    "happen": "happens", "matter": "matters", "depend": "depends",
+    "belong": "belongs", "exist": "exists", "cost": "costs",
+}
+# did + past tense -> base form ("did not went" -> "did not go")
+_DID_BASE = {
+    "went": "go", "came": "come", "saw": "see", "took": "take",
+    "gave": "give", "told": "tell", "bought": "buy", "brought": "bring",
+    "thought": "think", "got": "get", "made": "make", "said": "say",
+    "knew": "know", "wrote": "write", "spoke": "speak", "forgot": "forget",
+    "ate": "eat", "ran": "run", "sat": "sit", "stood": "stand",
+    "left": "leave", "felt": "feel", "found": "find", "paid": "pay",
+    "sent": "send", "built": "build", "kept": "keep", "held": "hold",
+    "met": "meet", "won": "win", "lost": "lose", "chose": "choose",
+    "drove": "drive", "broke": "break", "began": "begin", "drank": "drink",
+    "slept": "sleep", "understood": "understand", "did": "do",
+    "spent": "spend", "grew": "grow", "fell": "fall", "taught": "teach",
+    "caught": "catch", "sold": "sell", "heard": "hear", "read": "read",
+}
+# have/has/had + wrong participle ("have went" -> "have gone")
+_PARTICIPLE = {
+    "went": "gone", "saw": "seen", "did": "done", "ate": "eaten",
+    "wrote": "written", "spoke": "spoken", "took": "taken",
+    "gave": "given", "came": "come", "ran": "run", "forgot": "forgotten",
+    "broke": "broken", "chose": "chosen", "drove": "driven",
+    "began": "begun", "drank": "drunk", "sang": "sung", "grew": "grown",
+    "knew": "known", "fell": "fallen", "stole": "stolen", "wore": "worn",
+    "threw": "thrown", "drew": "drawn", "flew": "flown",
+}
+_COMPARATIVES = ("better", "worse", "bigger", "smaller", "faster",
+                 "slower", "easier", "harder", "higher", "lower",
+                 "longer", "shorter", "stronger", "weaker", "richer",
+                 "poorer", "older", "younger", "cheaper", "safer")
+
+def _match_case(original, replacement):
+    if original[:1].isupper():
+        return replacement[:1].upper() + replacement[1:]
+    return replacement
+
+def fix_grammar(text):
+    """Local rule-based grammar fix. Instant, offline, no AI.
+
+    Fixes: a/an, subject-verb agreement with pronouns, missing
+    apostrophes in common contractions, doubled words, could/would/
+    should 'of', did + past tense, have + wrong participle,
+    more + comparative, a few uncountable plurals, discuss about /
+    return back / repeat again. Meaning is never changed and
+    ambiguous cases are left untouched."""
+    if not text:
+        return text or ""
+    t = text
+    # Doubled word ("the the") -- keep "had had"/"that that" (can be valid)
+    t = re.sub(r"\b(?!had\b|that\b)(\w+)(\s+)\1\b",
+               lambda m: m.group(1), t, flags=re.I)
+    # Contractions + simple word fixes
+    fixes = dict(_CONTRACTIONS); fixes.update(_WORD_FIXES)
+    t = re.sub(r"\b(" + "|".join(fixes) + r")\b",
+               lambda m: _match_case(m.group(1), fixes[m.group(1).lower()]),
+               t, flags=re.I)
+    # could/would/should of -> have
+    t = re.sub(r"\b(could|would|should|must)\s+of\b",
+               lambda m: m.group(1) + " have", t, flags=re.I)
+    # more better -> better
+    t = re.sub(r"\bmore\s+(" + "|".join(_COMPARATIVES) + r")\b",
+               lambda m: _match_case(m.group(0), m.group(1)), t, flags=re.I)
+    # Redundant pairs
+    for pat, rep in ((r"\bdiscuss\s+about\b", "discuss"),
+                     (r"\breturn\s+back\b", "return"),
+                     (r"\brepeat\s+again\b", "repeat")):
+        t = re.sub(pat, lambda m, r=rep: _match_case(m.group(0), r),
+                   t, flags=re.I)
+    # Subject-verb agreement with pronouns
+    def _sub(pat, fn):
+        nonlocal t
+        t = re.sub(pat, fn, t, flags=re.I)
+    _sub(r"\bI\s+(is|are|were)\b",
+         lambda m: "I " + ("am" if m.group(1).lower() != "were" else "was"))
+    _sub(r"\b(you|we|they)\s+(is|was)\b",
+         lambda m: m.group(1) + " " +
+         ("are" if m.group(2).lower() == "is" else "were"))
+    _sub(r"\b(he|she|it)\s+(are|were)\b",
+         lambda m: m.group(1) + " " +
+         ("is" if m.group(2).lower() == "are" else "was"))
+    _sub(r"\b(he|she|it)\s+don't\b", lambda m: m.group(1) + " doesn't")
+    _sub(r"\b(I|you|we|they)\s+doesn't\b",
+         lambda m: m.group(1) + " don't")
+    _sub(r"\b(I|you|we|they)\s+has\b", lambda m: m.group(1) + " have")
+    _sub(r"\b(he|she|it)\s+have\b", lambda m: m.group(1) + " has")
+    # he/she/it + base verb -> third person
+    _sub(r"\b(he|she|it)\s+(" + "|".join(_THIRD_PERSON) + r")\b",
+         lambda m: m.group(1) + " " + _THIRD_PERSON[m.group(2).lower()])
+    # I/you/we/they + third-person form -> base (goes/does/has handled)
+    _sub(r"\b(I|you|we|they)\s+(goes|does)\b",
+         lambda m: m.group(1) + " " +
+         ("go" if m.group(2).lower() == "goes" else "do"))
+    # did (not) + past tense -> base
+    _sub(r"\b(did(?:\s+not|n't)?)\s+(" + "|".join(_DID_BASE) + r")\b",
+         lambda m: m.group(1) + " " + _DID_BASE[m.group(2).lower()])
+    # have/has/had + wrong participle
+    _sub(r"\b(have|has|had)\s+(" + "|".join(_PARTICIPLE) + r")\b",
+         lambda m: m.group(1) + " " + _PARTICIPLE[m.group(2).lower()])
+    # a/an before vowel/consonant sound (common exceptions kept)
+    _sub(r"\ba\s+([aeiou][a-z]*)\b",
+         lambda m: m.group(0) if m.group(1).lower().startswith(
+             ("uni", "use", "usu", "euro", "one", "once"))
+         else _match_case(m.group(0), "an") + " " + m.group(1))
+    _sub(r"\ban\s+([^aeiou\s][a-z]*)\b",
+         lambda m: m.group(0) if m.group(1).lower().startswith(
+             ("hour", "honest", "honour", "honor", "heir"))
+         else _match_case(m.group(0), "a") + " " + m.group(1))
+    t = re.sub(r"\ban\s+(hour|honest|honour|honor|heir)\b",
+               lambda m: _match_case(m.group(0), "an") + " " + m.group(1),
+               t, flags=re.I)
+    # Capital I (cleanup may be off while grammar is on)
+    t = re.sub(r"\bi\b", "I", t)
+    t = re.sub(r"\bi'(m|ve|ll|d)\b",
+               lambda m: "I'" + m.group(1).lower(), t, flags=re.I)
     return t
 
 

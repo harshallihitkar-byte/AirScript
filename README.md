@@ -26,6 +26,7 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `language` | `en` | Whisper language code; `""` = auto-detect |
 | `cleanup` | `true` | Remove um/uh, fix capitals/punctuation (local rules) |
 | `symbol_commands` | `true` | Spoken symbols: at sign → @, hash tag → #, new line/paragraph, full stop, question mark, comma, colon, slash, underscore, brackets, dollar/rupee/percent/plus signs |
+| `grammar_fix` | `true` | Fix basic grammar with local rules (a/an, subject-verb, contractions, doubled words) -- instant, offline, no AI |
 | `restore_clipboard` | `true` | Put your old clipboard back after pasting |
 | `min_seconds` | `0.3` | Ignore taps shorter than this |
 | `custom_vocabulary` | `""` | Names/terms to prefer, comma separated (also editable in app) |
@@ -34,7 +35,7 @@ Home has a **Custom Vocabulary** quick-add card (type a word, press
 **Add**; the confirmation names the word, and adding it again says it
 is already added -- saved words are not listed, and Custom Vocabulary
 lives only on Home, not in Settings). Settings has
-Cleanup / Symbol Commands / Restore Clipboard toggles, a
+Cleanup / Grammar Fix / Symbol Commands / Restore Clipboard toggles, a
 LIGHT / DARK serif theme toggle at the top right, a model picker
 (Swift Mini / Swift / Prime / Prime Max / Ultra, with size and speed notes) and a
 **Record Shortcut** button to capture a new hotkey -- all applied

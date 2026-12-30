@@ -7,7 +7,7 @@ from tkinter import ttk, font as tkfont
 
 from core import (APP_BUILD, APP_VERSION, Config, MODEL_FILES,
                   add_vocabulary_terms, apply_symbol_commands,
-                  clean_text, download_percent, downloaded_model_path,
+                  clean_text, fix_grammar, download_percent, downloaded_model_path,
                   format_bytes, is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
                   normalize_vocabulary, parse_hotkey,
@@ -380,6 +380,7 @@ class Dictation:
         self.mods, self.trigger = parse_hotkey(cfg.hotkey)
         self.cleanup = tk.BooleanVar(value=cfg.cleanup)
         self.symbol_commands = tk.BooleanVar(value=getattr(cfg, 'symbol_commands', True))
+        self.grammar_fix = tk.BooleanVar(value=getattr(cfg, 'grammar_fix', True))
         self.restore = tk.BooleanVar(value=cfg.restore_clipboard)
         self.model_var = tk.StringVar(value=model_label(cfg.model))
         self.theme = _load_theme()
@@ -729,23 +730,23 @@ class Dictation:
 
     def _build_updates_section(self, r, t):
         """Settings updates section (settings-spacing preview):
-        divider at y=590, then Version at 610, update status at
-        638 (up to date / update available, shown right here after
+        divider at y=584, then Version at 602, update status at
+        628 (up to date / update available, shown right here after
         clicking) and the 220x48 Check for Updates button at
-        y=672..720 -- which becomes Download & Install when a
+        y=660..708 -- which becomes Download & Install when a
         newer version exists -- all centred as one stack."""
         cx = self.WIN_W // 2
-        line = self._canvas(r, 0, 590, self.WIN_W, 2)
+        line = self._canvas(r, 0, 584, self.WIN_W, 2)
         line.create_line(48, 1, 662, 1, fill=t["edge"], width=1)
-        self._label(r, cx, 610, f"Version {APP_VERSION}",
+        self._label(r, cx, 602, f"Version {APP_VERSION}",
                     (SANS, 11), t["sub"], anchor="n")
         self._update_status_label = tk.Label(
             r, text=self._update_status_text, font=(SANS_MED, 11),
             bg=t["bg"], fg=self._update_status_fg(t), bd=0, padx=0,
             pady=0, wraplength=614, justify="center", anchor="n")
-        self._update_status_label.place(x=cx, y=638, anchor="n")
+        self._update_status_label.place(x=cx, y=628, anchor="n")
         self._update_btn, self._update_btn_text = self._rounded_button(
-            r, cx - 110, 672, 220, 48, 12, self._update_btn_label(),
+            r, cx - 110, 660, 220, 48, 12, self._update_btn_label(),
             (SANS_MED, 12), t["bg"], t["accent"], t["accent_dark"],
             self._update_clicked)
 
@@ -767,35 +768,38 @@ class Dictation:
     def _build_settings(self, r, t):
         """Grouped settings (settings-spacing preview, balanced
         vertical rhythm, 28px section gaps): centred Settings
-        heading at y=110 + subtitle at 158, toggles card
-        y=198..432 with evenly spaced 78px rows (rows stay
+        heading at y=104 + subtitle at 148, toggles card
+        y=182..446 with evenly spaced 66px rows (rows stay
         left-text / right-toggle for readability), centred Model
-        heading at 456, picker y=490..542, downloaded note at
-        554, then the centred Version + updates stack below the
-        y=590 divider, ending at 720 with balanced bottom margin.
+        heading at 462, picker y=490..542, downloaded note at
+        550, then the centred Version + updates stack below the
+        y=584 divider, ending at 714 with balanced bottom margin.
         Custom Vocabulary is Home only."""
         cx = self.WIN_W // 2
-        self._label(r, cx, 110, "Settings", (SERIF, 26, "bold"),
+        self._label(r, cx, 104, "Settings", (SERIF, 26, "bold"),
                     t["ink"], anchor="n")
-        self._label(r, cx, 158, "Dictation, model and updates",
+        self._label(r, cx, 148, "Dictation, model and updates",
                     (SANS, 11), t["sub"], anchor="n")
-        card = self._canvas(r, 48, 198, 614, 234)
+        card = self._canvas(r, 48, 182, 614, 264)
         card.configure(bg=t["bg"])
-        self._rounded(card, 1, 1, 613, 233, 16, fill=t["card"],
+        self._rounded(card, 1, 1, 613, 263, 16, fill=t["card"],
                       outline=t["edge"], width=1)
-        card.create_line(28, 78, 586, 78, fill=t["edge"], width=1)
-        card.create_line(28, 156, 586, 156, fill=t["edge"], width=1)
-        self._toggle_row(r, 216, "Cleanup",
+        for _ly in (66, 132, 198):
+            card.create_line(28, _ly, 586, _ly, fill=t["edge"], width=1)
+        self._toggle_row(r, 196, "Cleanup",
                          "Remove um / uh, fix punctuation", self.cleanup)
-        self._toggle_row(r, 294, "Symbol Commands",
+        self._toggle_row(r, 262, "Grammar Fix",
+                         "Fix basic grammar locally, no internet",
+                         self.grammar_fix)
+        self._toggle_row(r, 328, "Symbol Commands",
                          "Say \u201cat sign Sharad\u201d to get @Sharad",
                          self.symbol_commands)
-        self._toggle_row(r, 372, "Restore Clipboard",
+        self._toggle_row(r, 394, "Restore Clipboard",
                          "Put your old clipboard back after paste",
                          self.restore)
         # Model picker: full preview width, square arrow segment with a
         # small triangle; selecting never downloads (button below does).
-        self._label(r, cx, 456, "Model", (SERIF, 14, "bold"),
+        self._label(r, cx, 462, "Model", (SERIF, 14, "bold"),
                     t["ink"], anchor="n")
         picker = self._canvas(r, 48, 490, 614, 52, cursor="hand2")
         self._rounded(picker, 1, 1, 613, 51, 10, fill=t["bg"],
@@ -815,13 +819,13 @@ class Dictation:
         # Downloaded note / Download Model button / progress,
         # centred under the picker (settings-spacing preview:
         # note at y=554, updates divider at 590).
-        self._model_state = self._label(r, cx, 554, "", (SANS, 11),
+        self._model_state = self._label(r, cx, 550, "", (SANS, 11),
                                         t["sub"], anchor="n")
         self._model_bar = ttk.Progressbar(
             r, style="AirScript.Horizontal.TProgressbar",
             mode="determinate", maximum=100, length=250)
         self._model_btn, _ = self._rounded_button(
-            r, cx - 80, 546, 160, 36, 10, "Download Model",
+            r, cx - 80, 546, 160, 34, 10, "Download Model",
             (SANS_MED, 12),
             t["accent"], t["accent"], "#ffffff",
             self._download_model_clicked)
@@ -885,7 +889,7 @@ class Dictation:
         t = self.t
         self._label(parent, 76, y, title, (SERIF, 14, "bold"), t["ink"],
                     bg=t["card"])
-        self._label(parent, 76, y + 30, desc, (SANS, 11), t["sub"],
+        self._label(parent, 76, y + 28, desc, (SANS, 11), t["sub"],
                     bg=t["card"])
         switch = tk.Canvas(parent, width=54, height=31, bg=t["card"],
                            highlightthickness=0, bd=0, cursor="hand2")
@@ -981,6 +985,7 @@ class Dictation:
     def _save_cfg(self):
         self.cfg.cleanup = self.cleanup.get()
         self.cfg.symbol_commands = self.symbol_commands.get()
+        self.cfg.grammar_fix = self.grammar_fix.get()
         self.cfg.restore_clipboard = self.restore.get()
         try:
             self.cfg.save(CONFIG_PATH)
@@ -1438,6 +1443,7 @@ class Dictation:
             if self.cleanup.get(): text = clean_text(text)
             if self.symbol_commands.get():
                 text = apply_symbol_commands(text, capitalize=self.cleanup.get())
+            if self.grammar_fix.get(): text = fix_grammar(text)
             if not text:
                 self._set("Heard nothing, try again."); return
             self._paste(text)

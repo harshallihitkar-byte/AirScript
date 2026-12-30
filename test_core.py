@@ -2,7 +2,7 @@ import json, os, tempfile, unittest, zipfile
 import updater
 from core import APP_BUILD, APP_VERSION, version_label
 from core import (Config, add_vocabulary_terms, apply_symbol_commands,
-                  clean_text,
+                  clean_text, fix_grammar,
                   download_percent, downloaded_model_path, format_bytes,
                   is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
@@ -260,3 +260,33 @@ class TestModelDownload(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestGrammar(unittest.TestCase):
+    def test_examples(self):
+        cases = [
+            ("I is going to office and he don't know about it.",
+             "I am going to office and he doesn't know about it."),
+            ("She go to school every day but yesterday she did not went.",
+             "She goes to school every day but yesterday she did not go."),
+            ("I could of finished it, but their was alot of work.",
+             "I could have finished it, but their was a lot of work."),
+            ("We have went to a apple store and bought an book.",
+             "We have gone to an apple store and bought a book."),
+            ("The the report is more better then before.",
+             "The report is better then before."),
+            ("I dont think he have the informations.",
+             "I don't think he has the information."),
+        ]
+        for src, want in cases:
+            self.assertEqual(fix_grammar(src), want, src)
+    def test_untouched_when_correct(self):
+        s = "She goes to school and they have finished the work."
+        self.assertEqual(fix_grammar(s), s)
+        self.assertEqual(fix_grammar(""), "")
+    def test_config_toggle_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "config.json")
+            Config(grammar_fix=False).save(p)
+            self.assertFalse(Config.load(p).grammar_fix)
+            self.assertTrue(Config().grammar_fix)
