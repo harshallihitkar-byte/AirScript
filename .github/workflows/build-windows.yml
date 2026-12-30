@@ -30,10 +30,12 @@ jobs:
           name: AirScript-Windows
           path: AirScript-Windows.zip
       - name: Rename legacy build-N releases to version tags
+        continue-on-error: true
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $PSNativeCommandUseErrorActionPreference = $false
           foreach ($b in 21..35) {
             $ver = "2026.{0:00}" -f ($b - 20)
             $old = "build-$b"
@@ -52,6 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $PSNativeCommandUseErrorActionPreference = $false
           $version = (python -c "from core import APP_VERSION; print(APP_VERSION)").Trim()
           if (-not $version) { throw "APP_VERSION not found in core.py" }
           gh release view $version *> $null
