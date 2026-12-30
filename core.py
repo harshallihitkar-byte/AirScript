@@ -2,14 +2,12 @@
 import json, math, os, re
 from dataclasses import dataclass, asdict
 
-MODELS = ("tiny", "base", "small", "medium", "large-v3")
+MODELS = ("tiny", "base", "small")  # Swift Mini / Swift / Prime only
 # Display names shown in the app; config/Whisper keep the real model ids.
 MODEL_LABELS = {
     "tiny": "Swift Mini \u2014 Tiny \u00b7 Fastest \u00b7 75MB",
     "base": "Swift \u2014 Base \u00b7 Fast \u00b7 145MB",
     "small": "Prime \u2014 Small \u00b7 Recommended \u00b7 500MB",
-    "medium": "Prime Max \u2014 Medium \u00b7 More Accurate \u00b7 1.5GB",
-    "large-v3": "Ultra \u2014 Large-v3 \u00b7 Best \u00b7 3GB",
 }
 MODEL_BY_LABEL = {label: model for model, label in MODEL_LABELS.items()}
 
@@ -92,7 +90,7 @@ def download_percent(done, total):
 # VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. At a year
 # change, set VERSION_YEAR to the new year and VERSION_FIRST_BUILD to
 # that year's first build number before pushing it.
-APP_BUILD = 32
+APP_BUILD = 33
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 
@@ -205,6 +203,10 @@ class Config:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
             known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+            if known.get("model") not in MODELS:
+                # Removed models (Prime Max / Ultra) migrate to Prime,
+                # keeping every other saved setting.
+                known["model"] = "small"
             return cls(**known).validate()
         except FileNotFoundError:
             return cls()

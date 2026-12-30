@@ -1,7 +1,7 @@
 import json, os, tempfile, unittest, zipfile
 import updater
 from core import APP_BUILD, APP_VERSION, version_label
-from core import (Config, add_vocabulary_terms, apply_symbol_commands,
+from core import (MODELS, MODEL_LABELS, Config, add_vocabulary_terms, apply_symbol_commands,
                   clean_text, fix_grammar,
                   download_percent, downloaded_model_path, format_bytes,
                   is_model_downloaded, local_model_dir,
@@ -90,6 +90,15 @@ class TestConfig(unittest.TestCase):
             self.assertEqual(Config.load(p).model, "tiny")
     def test_invalid_model_rejected_on_save(self):
         with self.assertRaises(ValueError): Config(model="huge").validate()
+
+    def test_removed_model_config_migrates_to_prime(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "config.json")
+            json.dump({"model": "medium", "hotkey": "ctrl+shift"},
+                      open(p, "w"))
+            c = Config.load(p)
+            self.assertEqual(c.model, "small")       # Prime
+            self.assertEqual(c.hotkey, "ctrl+shift")  # settings kept
 
 
 class TestVocabulary(unittest.TestCase):
@@ -251,14 +260,17 @@ class TestSymbolCommands(unittest.TestCase):
 class TestModelLabels(unittest.TestCase):
     def test_labels_roundtrip(self):
         self.assertEqual(model_label("small"), "Prime \u2014 Small \u00b7 Recommended \u00b7 500MB")
-        self.assertEqual(model_from_label("Ultra \u2014 Large-v3 \u00b7 Best \u00b7 3GB"), "large-v3")
+        self.assertEqual(model_from_label("Swift \u2014 Base \u00b7 Fast \u00b7 145MB"), "base")
+        # Only Swift Mini / Swift / Prime remain.
+        self.assertEqual(MODELS, ("tiny", "base", "small"))
+        self.assertEqual(list(MODEL_LABELS), ["tiny", "base", "small"])
         self.assertEqual(model_from_label("small"), "small")
 
 class TestModelDownload(unittest.TestCase):
     def test_repo_id(self):
         self.assertEqual(model_repo_id("small"), "Systran/faster-whisper-small")
-        self.assertEqual(model_repo_id("large-v3"),
-                         "Systran/faster-whisper-large-v3")
+        self.assertEqual(model_repo_id("base"),
+                         "Systran/faster-whisper-base")
 
     def test_not_downloaded_anywhere(self):
         with tempfile.TemporaryDirectory() as base, \
@@ -269,11 +281,11 @@ class TestModelDownload(unittest.TestCase):
     def test_local_models_folder_counts(self):
         with tempfile.TemporaryDirectory() as base, \
                 tempfile.TemporaryDirectory() as home:
-            path = local_model_dir(base, "medium")
+            path = local_model_dir(base, "base")
             os.makedirs(path)
             open(os.path.join(path, "model.bin"), "wb").close()
-            self.assertTrue(is_model_downloaded("medium", base, env={}, home=home))
-            self.assertEqual(downloaded_model_path("medium", base, env={}, home=home), path)
+            self.assertTrue(is_model_downloaded("base", base, env={}, home=home))
+            self.assertEqual(downloaded_model_path("base", base, env={}, home=home), path)
             self.assertFalse(is_model_downloaded("small", base, env={}, home=home))
 
     def test_hf_cache_from_earlier_builds_counts(self):

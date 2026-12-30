@@ -22,7 +22,7 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | Key | Default | Meaning |
 |---|---|---|
 | `hotkey` | `ctrl+alt` | Hold combo; e.g. `ctrl+shift+space`, `ctrl+alt+d` |
-| `model` | `small` | `tiny`/`base` faster+weaker, `medium`/`large-v3` slower+better |
+| `model` | `small` | `tiny` (Swift Mini) / `base` (Swift) faster+weaker, `small` (Prime) recommended |
 | `language` | `en` | Whisper language code; `""` = auto-detect |
 | `cleanup` | `true` | Remove um/uh, fix capitals/punctuation (local rules) |
 | `symbol_commands` | `true` | Spoken symbols: at sign → @, hash tag → #, new line/paragraph, full stop, question mark, comma, colon, slash, underscore, brackets, dollar/rupee/percent/plus signs |
@@ -37,7 +37,7 @@ is already added -- saved words are not listed, and Custom Vocabulary
 lives only on Home, not in Settings). Settings has
 Cleanup / Grammar Fix / Symbol Commands / Restore Clipboard toggles, a
 LIGHT / DARK serif theme toggle at the top right, a model picker
-(Swift Mini / Swift / Prime / Prime Max / Ultra, with size and speed notes) and a
+(Swift Mini / Swift / Prime only, with size and speed notes) and a
 **Record Shortcut** button to capture a new hotkey -- all applied
 live and saved to config, no restart needed. Leading/trailing silence is
 trimmed before transcription, English is locked, beam size 3 + VAD filter
@@ -53,7 +53,7 @@ python -m unittest test_core -v
 Cleanup + config/hotkey logic, pure stdlib, runs anywhere.
 
 ## Limits
-- English-first; names/technical words may mishear on small (try `medium` if PC allows).
+- English-first; names/technical words may mishear; Prime (small) is the most accurate of the three models.
 - Cleanup is rules-based, not AI rewriting.
 - Hotkey is global; some apps may also react to the combo. Change it with
   **Record Shortcut** in the app if so.
@@ -214,3 +214,9 @@ stays readable) placed at the exact bottom centre of the Windows
 work area (taskbar excluded) and re-placed on every show, so it
 can no longer sit left of centre after resolution/scaling/taskbar
 changes. Flowing Ribbon effect unchanged, scaled to the new size.
+
+Version 2026.13 (internal build 33): model picker trimmed to three
+models only -- Swift Mini (Tiny), Swift (Base) and Prime (Small,
+recommended). Prime Max (Medium) and Ultra (Large-v3) removed; a
+saved config naming a removed model migrates to Prime, keeping all
+other settings.
