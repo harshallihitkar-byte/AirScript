@@ -10,7 +10,8 @@ from core import (APP_BUILD, APP_VERSION, Config, MODEL_FILES,
                   clean_text, fix_grammar, download_percent, downloaded_model_path,
                   format_bytes, is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
-                  dropdown_toggle_action, normalize_vocabulary, parse_hotkey,
+                  dropdown_toggle_action, mic_level_amplitude,
+                  normalize_vocabulary, parse_hotkey,
                   pill_position, ribbon_points,
                   transcribe_options, trim_silence, version_label,
                   MODELS, MODEL_LABELS)
@@ -259,6 +260,8 @@ class Overlay:
         self.state = None          # None (hidden) | ready | listening | transcribing
         self._phase = 0.0
         self._amplitude = 0.0      # eased toward each state's target
+        self._mic_rms = 0.0        # latest real mic level (audio thread)
+        self._mic_at = 0.0         # monotonic time of that level
         self._last_tick = None
         self._tick_id = None
         self._hide_id = None
@@ -379,6 +382,11 @@ class Overlay:
         self._paint_ribbon()
 
     # ---- public, thread-safe ----
+    def set_mic_level(self, rms):
+        """Audio callback thread: latest real microphone RMS."""
+        self._mic_rms = float(rms or 0.0)
+        self._mic_at = time.monotonic()
+
     def show_ready(self, hotkey):
         self.root.after(0, self._show, "ready", "", 2500)
 
@@ -394,6 +402,7 @@ class Overlay:
     # ---- Tk thread only ----
     def _show(self, state, text, auto_hide_ms):
         self.state = state
+        self._mic_rms, self._mic_at = 0.0, 0.0
         self._started = time.monotonic()
         self._last_tick = self._started
         self._paint_ribbon()
@@ -416,6 +425,7 @@ class Overlay:
     def _hide(self):
         self.state = None
         self._amplitude = 0.0
+        self._mic_rms, self._mic_at = 0.0, 0.0
         self._last_tick = None
         if self._hide_id:
             self.root.after_cancel(self._hide_id)
@@ -438,14 +448,22 @@ class Overlay:
             0.08, max(0.001, now - self._last_tick))
         self._last_tick = now
         if self.state == "listening":
-            speed, target = 7.2, 6.0
+            # Amplitude follows the REAL mic level: flat in pauses,
+            # tall on loud words -- not a continuous fixed wave.
+            # Stale/no level yet (mic just opening) stays near flat.
+            speed = 7.2
+            fresh = now - self._mic_at < 0.25
+            target = mic_level_amplitude(self._mic_rms) if fresh else 0.5
         elif self.state == "transcribing":
             speed, target = 4.4, 4.4
         else:  # ready: gentle ribbon
             speed, target = 5.2, 3.0
         self._phase += dt * speed
+        # Fast attack so loud words jump up, slower release so the
+        # ribbon settles smoothly back down in pauses.
+        rate = 18.0 if target > self._amplitude else 7.0
         self._amplitude += (target - self._amplitude) * (
-            1.0 - math.exp(-dt * 10.0))
+            1.0 - math.exp(-dt * rate))
         self._paint_ribbon()
         self._tick_id = self.root.after(33, self._tick)
 
@@ -1502,9 +1520,14 @@ class Dictation:
             import sounddevice as sd
             def cb(indata, frames, t, status):
                 if status: log.warning("audio status: %s", status)
-                if self.recording: self.frames.append(indata.copy())
+                if self.recording:
+                    self.frames.append(indata.copy())
+                    # Real mic level for the ribbon amplitude.
+                    self.overlay.set_mic_level(
+                        float((indata ** 2).mean()) ** 0.5)
             with sd.InputStream(samplerate=self.cfg.sample_rate, channels=1,
-                                dtype="float32", callback=cb):
+                                dtype="float32", blocksize=1024,
+                                callback=cb):
                 while self.recording: sd.sleep(50)
         except Exception:
             log.exception("recording failed"); self.recording = False

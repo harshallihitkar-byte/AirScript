@@ -4,6 +4,7 @@ from core import APP_BUILD, APP_VERSION, version_label
 from core import (MODELS, MODEL_LABELS, Config, dropdown_toggle_action, add_vocabulary_terms, apply_symbol_commands,
                   clean_text, fix_grammar,
                   download_percent, downloaded_model_path, format_bytes,
+                  mic_level_amplitude,
                   is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
                   normalize_vocabulary, parse_hotkey, pill_position, ribbon_points,
@@ -57,6 +58,19 @@ class TestRibbon(unittest.TestCase):
         x, y = pill_position((64, 0, 1920, 1040), 92, 24)
         self.assertEqual(x + 46, (64 + 1920) // 2)
         self.assertEqual(y, 1040 - 24 - 18)
+
+    def test_mic_level_amplitude_follows_voice(self):
+        # Silence/room tone: almost flat, not a continuous wave.
+        self.assertEqual(mic_level_amplitude(0.0), 0.5)
+        self.assertEqual(mic_level_amplitude(0.005), 0.5)
+        self.assertEqual(mic_level_amplitude(None), 0.5)
+        # Quiet < normal < loud speech, capped at pill height.
+        quiet = mic_level_amplitude(0.03)
+        normal = mic_level_amplitude(0.1)
+        loud = mic_level_amplitude(0.3)
+        self.assertTrue(0.5 < quiet < normal < loud <= 6.0)
+        self.assertGreater(normal, 3.5)
+        self.assertEqual(mic_level_amplitude(1.0), 6.0)
 
 class TestHotkey(unittest.TestCase):
     def test_ctrl_alt(self):

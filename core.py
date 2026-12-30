@@ -93,7 +93,7 @@ def download_percent(done, total):
 # the app; the workflow reads APP_VERSION from here for the tag/title.
 # At a year change, set VERSION_YEAR to the new year and
 # VERSION_FIRST_BUILD to that year's first build number before pushing.
-APP_BUILD = 40
+APP_BUILD = 41
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 
@@ -118,6 +118,22 @@ def pill_position(work_area, width=92, height=24, bottom_margin=18):
     x = left + (right - left - int(width)) // 2
     y = bottom - int(height) - int(bottom_margin)
     return x, y
+
+def mic_level_amplitude(rms, max_amplitude=6.0):
+    """Real microphone RMS -> ribbon amplitude (px).
+
+    Log-scaled so normal speech uses the full range: silence/room
+    tone (rms <= ~0.01) stays almost flat, quiet speech ~0.03 is
+    clearly visible, normal speech ~0.1 is large, loud ~0.3 fills
+    the pill. The wave therefore follows the voice -- flat in
+    pauses, tall on loud words -- instead of running continuously
+    at one fixed height."""
+    rms = max(0.0, float(rms or 0.0))
+    if rms <= 0.01:
+        return 0.5
+    level = (math.log10(rms) + 2.0) / 1.48      # 0.01->0, 0.3->1
+    level = min(1.0, max(0.0, level))
+    return 0.5 + (float(max_amplitude) - 0.5) * level ** 0.8
 
 def dropdown_toggle_action(is_open, seconds_since_close=None):
     """Model dropdown click behaviour: open -> close; closed ->

@@ -280,3 +280,9 @@ lines (outer edge, inner hairline, top sheen, bottom shade) which
 merged into a fuzzy/glitchy edge at that size; now it is one single
 clean border line (deeper gold/blue so it reads through the glass)
 on a finer capsule curve.
+
+Version 2026.21 (internal build 41): ribbon amplitude now follows
+the real microphone level while listening -- almost flat in silence
+and pauses, taller on louder words (log-scaled RMS from each audio
+block, fast attack / smooth release) -- instead of a continuous
+fixed-height wave. Ready/transcribing animation unchanged.
