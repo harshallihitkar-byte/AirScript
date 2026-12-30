@@ -7,7 +7,7 @@ MODELS = ("tiny", "base", "small")  # Swift Mini / Swift / Prime only
 MODEL_LABELS = {
     "tiny": "Swift Mini \u2014 Tiny \u00b7 Fastest \u00b7 75MB",
     "base": "Swift \u2014 Base \u00b7 Fast \u00b7 145MB",
-    "small": "Prime \u2014 Small \u00b7 Recommended \u00b7 500MB",
+    "small": "Prime \u2014 Large \u00b7 Recommended \u00b7 500MB",
 }
 MODEL_BY_LABEL = {label: model for model, label in MODEL_LABELS.items()}
 
@@ -90,7 +90,7 @@ def download_percent(done, total):
 # VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. At a year
 # change, set VERSION_YEAR to the new year and VERSION_FIRST_BUILD to
 # that year's first build number before pushing it.
-APP_BUILD = 34
+APP_BUILD = 35
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 

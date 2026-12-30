@@ -259,7 +259,7 @@ class TestSymbolCommands(unittest.TestCase):
 
 class TestModelLabels(unittest.TestCase):
     def test_labels_roundtrip(self):
-        self.assertEqual(model_label("small"), "Prime \u2014 Small \u00b7 Recommended \u00b7 500MB")
+        self.assertEqual(model_label("small"), "Prime \u2014 Large \u00b7 Recommended \u00b7 500MB")
         self.assertEqual(model_from_label("Swift \u2014 Base \u00b7 Fast \u00b7 145MB"), "base")
         # Only Swift Mini / Swift / Prime remain.
         self.assertEqual(MODELS, ("tiny", "base", "small"))

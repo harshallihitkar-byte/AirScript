@@ -53,7 +53,7 @@ python -m unittest test_core -v
 Cleanup + config/hotkey logic, pure stdlib, runs anywhere.
 
 ## Limits
-- English-first; names/technical words may mishear; Prime (small) is the most accurate of the three models.
+- English-first; names/technical words may mishear; Prime (Large) is the most accurate of the three models.
 - Cleanup is rules-based, not AI rewriting.
 - Hotkey is global; some apps may also react to the combo. Change it with
   **Record Shortcut** in the app if so.
@@ -226,3 +226,7 @@ clicking the picker opens it, clicking again closes it (the
 focus-out close no longer lets the same click reopen it), Escape /
 clicking away / selecting still close it, and the arrow triangle
 points up while open, down while closed.
+
+Version 2026.15 (internal build 35): Prime display label changed
+from Small to Large, since Prime is now the largest of the three
+models. Internal model id stays `small`, so no re-download.
