@@ -29,10 +29,34 @@ jobs:
         with:
           name: AirScript-Windows
           path: AirScript-Windows.zip
+      - name: Rename legacy build-N releases to version tags
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($b in 21..35) {
+            $ver = "2026.{0:00}" -f ($b - 20)
+            $old = "build-$b"
+            gh release view $ver *> $null
+            if ($LASTEXITCODE -eq 0) { Write-Host "$ver exists, skip"; continue }
+            $rel = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$old" 2>$null | ConvertFrom-Json
+            if (-not $rel) { Write-Host "$old not found, skip"; continue }
+            $sha = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$old" --jq .object.sha
+            gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/releases/$($rel.id)" -f tag_name=$ver -f target_commitish=$sha -f name="AirScript $ver" | Out-Null
+            if ($LASTEXITCODE -ne 0) { Write-Host "rename $old failed"; continue }
+            gh api -X DELETE "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$old"
+            Write-Host "renamed $old -> $ver"
+          }
       - name: Publish release asset
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "build-$env:GITHUB_RUN_NUMBER"
-          gh release create $tag AirScript-Windows.zip --title "AirScript Windows build $env:GITHUB_RUN_NUMBER" --notes "Automated Windows build. Unzip and run AirScript.exe (keep folder together)."
+          $version = (python -c "from core import APP_VERSION; print(APP_VERSION)").Trim()
+          if (-not $version) { throw "APP_VERSION not found in core.py" }
+          gh release view $version *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $version already exists; skipping create."
+          } else {
+            gh release create $version AirScript-Windows.zip --title "AirScript $version" --notes "Automated Windows build. Unzip and run AirScript.exe (keep folder together)."
+          }
