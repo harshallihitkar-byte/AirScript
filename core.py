@@ -93,7 +93,7 @@ def download_percent(done, total):
 # the app; the workflow reads APP_VERSION from here for the tag/title.
 # At a year change, set VERSION_YEAR to the new year and
 # VERSION_FIRST_BUILD to that year's first build number before pushing.
-APP_BUILD = 39
+APP_BUILD = 40
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 

@@ -229,6 +229,22 @@ class TestUpdater(unittest.TestCase):
         self.assertIn('"Settings", (SERIF, 26, "bold")', app)
         self.assertIn("height=62", app)
         self.assertIn('cx, 158, "Dictation, model and updates"', app)
+    def test_pill_single_clean_border_same_transparency(self):
+        # 2026.20: pill border looked glitchy/blurry because four
+        # lines (edge + hairline + sheen + shade) stacked at 92x24.
+        # Now one border line only, same glass alpha/size/ribbon.
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "app.py"), encoding="utf-8") as f:
+            app = f.read()
+        draw = app[app.index("    def _draw_pill(self):"):]
+        draw = draw[:draw.index("\n    def ", 10)]
+        self.assertEqual(draw.count("create_polygon"), 1)
+        self.assertNotIn("create_line", draw)
+        self.assertNotIn("glass_sheen", draw)
+        self.assertNotIn("glass_shade", draw)
+        self.assertIn("glass_alpha=0.58", app)   # transparency kept
+        self.assertIn("glass_alpha=0.62", app)
+        self.assertIn("W, H = 92, 24", app)      # size kept
     def test_cleanup_old_backups_only_exact_siblings(self):
         with tempfile.TemporaryDirectory() as d:
             base = os.path.join(d, "AirScript")

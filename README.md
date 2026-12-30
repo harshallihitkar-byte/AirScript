@@ -272,3 +272,11 @@ prompt, later updates are hidden). Settings heading 'g' descender
 fix, second attempt: explicit 62px heading box with the subtitle
 lowered clear of the descender tail, plus descender padding on the
 toggle-row / Custom Vocabulary / Home headings.
+
+Version 2026.20 (internal build 40): pill border cleaned up, keeping
+the same clear-glass transparency, 92x24 size, bottom-centre
+position and Flowing Ribbon animation. The border stacked four
+lines (outer edge, inner hairline, top sheen, bottom shade) which
+merged into a fuzzy/glitchy edge at that size; now it is one single
+clean border line (deeper gold/blue so it reads through the glass)
+on a finer capsule curve.

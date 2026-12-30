@@ -33,7 +33,7 @@ THEMES = {
                   ribbon="#e59a00", ribbon_echo="#ffd166",
                   ribbon_shadow="#9a6a00", glass_bg="#ffffff",
                   glass_sheen="#ffffff", glass_shade="#b98f2e",
-                  glass_edge="#e3c878", glass_alpha=0.58,
+                  glass_edge="#b08d2a", glass_alpha=0.58,
                   transcribing="#c98a1b", tray_bg=(255,253,248),
                   tray_soft=(244,234,205), tray_accent=(176,141,42)),
     "dark": dict(bg="#0b1220", card="#121e33", edge="#24365a", ink="#eaf2ff",
@@ -43,7 +43,7 @@ THEMES = {
                  ribbon="#4cc9ff", ribbon_echo="#a5b4fc",
                  ribbon_shadow="#2563eb", glass_bg="#10233f",
                  glass_sheen="#bfe3ff", glass_shade="#071426",
-                 glass_edge="#8fc7f2", glass_alpha=0.62,
+                 glass_edge="#38bdf8", glass_alpha=0.62,
                  transcribing="#fbbf24", tray_bg=(11,18,32),
                  tray_soft=(22,50,79), tray_accent=(56,189,248)),
 }
@@ -328,50 +328,26 @@ class Overlay:
         pts = []
         for cx, start in ((self.W - self.H / 2.0, -90),
                           (self.H / 2.0, 90)):   # right cap, then left
-            for a in range(start, start + 181, 6):
+            for a in range(start, start + 181, 3):
                 rad = math.radians(a)
                 pts += [cx + r * math.cos(rad),
                         self.H / 2.0 + r * math.sin(rad)]
         return pts
 
-    def _capsule_arc(self, inset, top=True):
-        """Top (sheen) or bottom (shade) arc of the capsule."""
-        r = self.H / 2.0 - inset
-        cy = self.H / 2.0
-        left, right = cy, self.W - cy
-        pts = []
-        if top:    # left cap up, across the top, right cap down
-            spans = ((left, 180, 270), (right, 270, 360))
-        else:      # right cap down, across the bottom, left cap up
-            spans = ((right, 0, 90), (left, 90, 180))
-        for cx, start, end in spans:
-            for a in range(start, end + 1, 6):
-                rad = math.radians(a)
-                pts += [cx + r * math.cos(rad), cy + r * math.sin(rad)]
-        return pts
-
     def _draw_pill(self):
-        # Clear glass capsule: see-through theme fill (window alpha
-        # in _show/set_theme), bright glass edge, an inner hairline,
-        # a top sheen arc and a soft bottom shade -- one proper
-        # capsule only, semicircular ends, no side circles.
+        # Clear glass capsule, same transparency as before (window
+        # alpha in _show/set_theme): ONE single clean border line
+        # only. The old inner hairline + top sheen + bottom shade
+        # stacked four lines into a fuzzy/glitchy edge at 92x24, so
+        # they are gone; the deeper edge colour keeps the single
+        # line readable through the glass. Size, position and the
+        # ribbon animation are unchanged.
         c, t = self.canvas, self.t
-        items = [
-            c.create_polygon(self._capsule_points(1.0), smooth=False,
-                             fill=t["glass_bg"], outline=t["glass_edge"],
-                             width=1),
-            c.create_polygon(self._capsule_points(2.5), smooth=False,
-                             fill="", outline=t["glass_sheen"], width=1),
-            c.create_line(*self._capsule_arc(3.0, top=True),
-                          fill=t["glass_sheen"], width=2,
-                          capstyle="round", joinstyle="round"),
-            c.create_line(*self._capsule_arc(3.0, top=False),
-                          fill=t["glass_shade"], width=1,
-                          capstyle="round", joinstyle="round"),
-        ]
-        self._pill_items = items
-        for item in reversed(items):   # fill at back, sheen/shade front
-            c.tag_lower(item)
+        item = c.create_polygon(self._capsule_points(1.0), smooth=False,
+                                fill=t["glass_bg"],
+                                outline=t["glass_edge"], width=1)
+        self._pill_items = [item]
+        c.tag_lower(item)
 
     def _ribbon_palette(self):
         """(shadow, echo, main) colours for the current theme/state."""
