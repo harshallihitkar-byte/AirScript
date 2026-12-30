@@ -81,16 +81,19 @@ def download_percent(done, total):
     if not total or total <= 0:
         return 0
     return max(0, min(100, int(done * 100 / total)))
-# Release build number: GitHub tag is build-<n>; bump before each push
-# so the shipped exe knows its own version for the update check.
+# Release build number: bump before each push so the shipped exe knows
+# its own version for the update check.
 # Display version (Harshal, 30 Dec 2026): year-based, 2026.01, 2026.02,
 # ... resetting to 2027.01 in the new year. The internal build number
-# keeps counting up forever (updater comparison + build-<n> tags), and
+# keeps counting up forever (updater comparison only), and
 # version_label() maps it to the display version: the first build of
-# VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. At a year
-# change, set VERSION_YEAR to the new year and VERSION_FIRST_BUILD to
-# that year's first build number before pushing it.
-APP_BUILD = 35
+# VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. GitHub
+# release tags use the display version itself (2026.16, ...; Harshal
+# 30 Dec 2026) so the tag he checks on GitHub matches the version in
+# the app; the workflow reads APP_VERSION from here for the tag/title.
+# At a year change, set VERSION_YEAR to the new year and
+# VERSION_FIRST_BUILD to that year's first build number before pushing.
+APP_BUILD = 36
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 

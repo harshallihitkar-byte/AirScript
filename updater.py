@@ -26,12 +26,12 @@ class UpdateAccessError(UpdateError):
 def parse_build_number(tag):
     """Release tag -> internal build number, or None.
 
-    'build-21' -> 21 (current tag scheme; the workflow tags releases
-    build-<run_number>). Display-version tags are also accepted so a
-    future tag rename cannot break the updater: '2026.01' (or
-    'v2026.01') -> 21, '2026.02' -> 22, using the same year mapping
-    as core.version_label. Comparison always uses the build number,
-    never the display string."""
+    '2026.01' -> 21 (current tag scheme; the workflow tags releases
+    with the display version from core.APP_VERSION, e.g. '2026.16').
+    Legacy 'build-21' -> 21 tags are still accepted so older releases
+    (build-21..build-35 = 2026.01..2026.15) keep working, and a
+    leading 'v' is tolerated. Comparison always uses the internal
+    build number, never the display string."""
     text = str(tag or "").strip()
     m = re.fullmatch(r"build-(\d+)", text)
     if m:

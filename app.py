@@ -556,9 +556,10 @@ class Dictation:
         c.place(x=x, y=y, width=w, height=h)
         return c
 
-    def _label(self, parent, x, y, text, font, fg, anchor="nw", bg=None):
+    def _label(self, parent, x, y, text, font, fg, anchor="nw", bg=None,
+               pady=0):
         lab = tk.Label(parent, text=text, font=font, bg=bg or self.t["bg"],
-                       fg=fg, bd=0, padx=0, pady=0)
+                       fg=fg, bd=0, padx=0, pady=pady)
         lab.place(x=x, y=y, anchor=anchor)
         return lab
 
@@ -898,7 +899,7 @@ class Dictation:
     def _build_settings(self, r, t):
         """Grouped settings (settings-spacing preview, balanced
         vertical rhythm, 28px section gaps): centred Settings
-        heading at y=104 + subtitle at 148, toggles card
+        heading at y=104 + subtitle at 152, toggles card
         y=182..446 with evenly spaced 66px rows (rows stay
         left-text / right-toggle for readability), centred Model
         heading at 462, picker y=490..542, downloaded note at
@@ -906,9 +907,13 @@ class Dictation:
         y=584 divider, ending at 714 with balanced bottom margin.
         Custom Vocabulary is Home only."""
         cx = self.WIN_W // 2
-        self._label(r, cx, 104, "Settings", (SERIF, 26, "bold"),
-                    t["ink"], anchor="n")
-        self._label(r, cx, 148, "Dictation, model and updates",
+        # pady + y offset: Lora's 'g' descender exceeds the tight
+        # label box at pady=0 and was cut / painted over by the
+        # subtitle. Taller box, same visual top (98 + 6), subtitle
+        # dropped to 152 for clear line spacing under the descender.
+        self._label(r, cx, 98, "Settings", (SERIF, 26, "bold"),
+                    t["ink"], anchor="n", pady=6)
+        self._label(r, cx, 152, "Dictation, model and updates",
                     (SANS, 11), t["sub"], anchor="n")
         card = self._canvas(r, 48, 182, 614, 264)
         card.configure(bg=t["bg"])

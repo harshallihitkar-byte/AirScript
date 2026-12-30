@@ -158,9 +158,13 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(version_label(31), "2026.11")
         self.assertEqual(version_label(20), "build-20")  # pre-scheme
         self.assertEqual(APP_VERSION, version_label(APP_BUILD))
-        # Updater accepts display-version tags as the same build.
+        # Updater accepts display-version tags as the same build
+        # (current scheme) and legacy build-<n> tags (old releases).
         self.assertEqual(updater.parse_build_number("2026.01"), 21)
         self.assertEqual(updater.parse_build_number("v2026.02"), 22)
+        self.assertEqual(updater.parse_build_number("2026.15"), 35)
+        self.assertEqual(updater.parse_build_number("2026.16"), 36)
+        self.assertEqual(updater.parse_build_number("build-35"), 35)
         self.assertIsNone(updater.parse_build_number("2026.00"))
     def test_select_asset(self):
         rel = {"assets": [{"name": "other.zip"}, {"name": updater.ASSET_NAME, "url": "u"}]}

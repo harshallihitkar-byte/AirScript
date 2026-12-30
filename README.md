@@ -66,7 +66,9 @@ Font: Lora (SIL OFL 1.1, licence in `fonts/OFL.txt`), bundled subset in `fonts_d
 
 ## Updates
 The Settings tab shows **Version YYYY.NN** (year-based: 2026.01, 2026.02,
-... resetting to 2027.01 in the new year) and a **Check for Updates** button
+... resetting to 2027.01 in the new year; GitHub release tags use the
+same YYYY.NN name from 2026.16 on, so the version in the app is the
+tag to look for on GitHub) and a **Check for Updates** button
 (also checked silently on start); clicking it shows whether AirScript
 is up to date or an update is available, right there in Settings.
 Home has no version/update footer. A newer GitHub release turns it into
@@ -230,3 +232,11 @@ points up while open, down while closed.
 Version 2026.15 (internal build 35): Prime display label changed
 from Small to Large, since Prime is now the largest of the three
 models. Internal model id stays `small`, so no re-download.
+
+Version 2026.16 (internal build 36): GitHub release tags and titles
+now use the display version (2026.16, 2026.17, ...) instead of
+build-<n>, matching the version shown in Settings. The workflow
+reads the version from core.py; the updater still understands the
+old build-<n> tags (build-21..build-35 = 2026.01..2026.15), so
+older installs update normally. Settings heading line spacing
+fixed so the Lora 'g' descender is no longer cut.
