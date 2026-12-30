@@ -240,3 +240,8 @@ reads the version from core.py; the updater still understands the
 old build-<n> tags (build-21..build-35 = 2026.01..2026.15), so
 older installs update normally. Settings heading line spacing
 fixed so the Lora 'g' descender is no longer cut.
+
+Version 2026.17 (internal build 37): Symbol Commands now also
+accept misheard variants of "at sign" -- "add sign", "at sine",
+"add sine", "ad sign" and "add symbol" all give @, since Whisper
+often hears "add sign".

@@ -242,6 +242,12 @@ class TestSymbolCommands(unittest.TestCase):
         self.assertEqual(apply_symbol_commands("hash tag release notes"),
                          "#release notes")
         self.assertEqual(apply_symbol_commands("at the rate AirScript"), "@AirScript")
+        # Misheard variants of "at sign" still give @.
+        for heard in ("add sign", "at sine", "add sine", "ad sign",
+                      "add symbol"):
+            self.assertEqual(
+                apply_symbol_commands(f"message {heard} AirScript"),
+                "message @AirScript")
     def test_line_breaks(self):
         self.assertEqual(apply_symbol_commands("hello new line world", capitalize=True),
                          "Hello\nWorld")

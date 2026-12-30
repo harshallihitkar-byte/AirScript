@@ -93,7 +93,7 @@ def download_percent(done, total):
 # the app; the workflow reads APP_VERSION from here for the tag/title.
 # At a year change, set VERSION_YEAR to the new year and
 # VERSION_FIRST_BUILD to that year's first build number before pushing.
-APP_BUILD = 36
+APP_BUILD = 37
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 
@@ -420,7 +420,13 @@ _SYMBOL_COMMANDS = (
     ("new paragraph", "\n\n"),
     ("at the rate", "@"),
     ("at sign", "@"),
+    # Whisper often mishears "at sign" as "add sign" (Harshal, 30 Dec).
+    ("add sign", "@"),
+    ("at sine", "@"),
+    ("add sine", "@"),
+    ("ad sign", "@"),
     ("at symbol", "@"),
+    ("add symbol", "@"),
     ("hash tag", "#"),
     ("hashtag", "#"),
     ("hash sign", "#"),
