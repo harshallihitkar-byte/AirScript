@@ -10,7 +10,8 @@ from core import (APP_BUILD, APP_VERSION, Config, MODEL_FILES,
                   clean_text, fix_grammar, download_percent, downloaded_model_path,
                   format_bytes, is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
-                  normalize_vocabulary, parse_hotkey, pill_position, ribbon_points,
+                  dropdown_toggle_action, normalize_vocabulary, parse_hotkey,
+                  pill_position, ribbon_points,
                   transcribe_options, trim_silence, version_label,
                   MODELS, MODEL_LABELS)
 import updater
@@ -496,6 +497,8 @@ class Dictation:
         self._capture_btn = self._capture_text = None
         self._model_picker = self._model_picker_text = None
         self._model_popup = None
+        self._model_popup_closed_at = None
+        self._model_arrow = None
         self._content = None  # centred fixed-size design block
         self.home_vocab_var = tk.StringVar(value="")
         self.vocab_feedback = tk.StringVar(value="")
@@ -602,10 +605,37 @@ class Dictation:
         popup = getattr(self, "_model_popup", None)
         self._model_popup = None
         if popup is not None:
+            self._model_popup_closed_at = time.monotonic()
+            self._set_model_arrow(open_=False)
             try:
                 popup.destroy()
             except tk.TclError:
                 pass
+
+    def _set_model_arrow(self, open_):
+        """Dropdown triangle points up while open, down while closed."""
+        picker, arrow = self._model_picker, self._model_arrow
+        if picker is None or arrow is None:
+            return
+        try:
+            picker.coords(arrow, 580, 32, 596, 32, 588, 20) if open_ \
+                else picker.coords(arrow, 580, 20, 596, 20, 588, 32)
+        except tk.TclError:
+            pass
+
+    def _toggle_model_popup(self):
+        """Picker click toggles: open -> close, closed -> open. The
+        focus-out guard stops the click that closed it (focus steal)
+        from immediately reopening it."""
+        closed_at = self._model_popup_closed_at
+        since = None if closed_at is None else time.monotonic() - closed_at
+        action = dropdown_toggle_action(self._model_popup is not None,
+                                        since)
+        if action == "close":
+            self._close_model_popup()
+        elif action == "open":
+            self._open_model_popup()
+        # "ignore": that click already closed it via focus-out.
 
     def _build_ui(self):
         r = self.root
@@ -620,6 +650,7 @@ class Dictation:
         self._update_status_label = None
         self._model_btn = self._model_state = self._model_bar = None
         self._model_picker = self._model_picker_text = None
+        self._model_arrow = None
         self._vocab_feedback_label = None
         t = self.t
         r.configure(bg=t["bg"])
@@ -907,14 +938,14 @@ class Dictation:
                       outline=t["edge"], width=1)
         picker.create_rectangle(562, 2, 576, 50, fill=t["card"], outline="")
         picker.create_line(562, 1, 562, 51, fill=t["edge"], width=1)
-        picker.create_polygon(580, 20, 596, 20, 588, 32, fill=t["sub"],
-                              outline="")
+        self._model_arrow = picker.create_polygon(
+            580, 20, 596, 20, 588, 32, fill=t["sub"], outline="")
         self._model_picker = picker
         # Label centred in the field area left of the arrow segment.
         self._model_picker_text = picker.create_text(
             281, 26, text=self.model_var.get(), font=(SANS, 12),
             fill=t["ink"])
-        picker.bind("<Button-1>", lambda e: self._open_model_popup())
+        picker.bind("<Button-1>", lambda e: self._toggle_model_popup())
         # Downloaded note / Download Model button / progress,
         # centred under the picker (settings-spacing preview:
         # note at y=554, updates divider at 590).
@@ -979,6 +1010,7 @@ class Dictation:
                             pass
                     self._model_changed()
             row.bind("<Button-1>", pick)
+        self._set_model_arrow(open_=True)
         popup.bind("<Escape>", lambda e: self._close_model_popup())
         popup.bind("<FocusOut>", lambda e: self._close_model_popup())
         popup.focus_force()

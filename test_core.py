@@ -1,7 +1,7 @@
 import json, os, tempfile, unittest, zipfile
 import updater
 from core import APP_BUILD, APP_VERSION, version_label
-from core import (MODELS, MODEL_LABELS, Config, add_vocabulary_terms, apply_symbol_commands,
+from core import (MODELS, MODEL_LABELS, Config, dropdown_toggle_action, add_vocabulary_terms, apply_symbol_commands,
                   clean_text, fix_grammar,
                   download_percent, downloaded_model_path, format_bytes,
                   is_model_downloaded, local_model_dir,
@@ -265,6 +265,18 @@ class TestModelLabels(unittest.TestCase):
         self.assertEqual(MODELS, ("tiny", "base", "small"))
         self.assertEqual(list(MODEL_LABELS), ["tiny", "base", "small"])
         self.assertEqual(model_from_label("small"), "small")
+
+class TestDropdownToggle(unittest.TestCase):
+    def test_open_close_open(self):
+        self.assertEqual(dropdown_toggle_action(False, None), "open")
+        self.assertEqual(dropdown_toggle_action(True, None), "close")
+        self.assertEqual(dropdown_toggle_action(False, 2.0), "open")
+    def test_focus_out_click_does_not_reopen(self):
+        # Clicking picker while open: FocusOut closes, then the same
+        # click arrives <0.3s later and must stay closed.
+        self.assertEqual(dropdown_toggle_action(False, 0.05), "ignore")
+        self.assertEqual(dropdown_toggle_action(False, 0.29), "ignore")
+        self.assertEqual(dropdown_toggle_action(False, 0.3), "open")
 
 class TestModelDownload(unittest.TestCase):
     def test_repo_id(self):

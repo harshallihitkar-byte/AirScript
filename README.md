@@ -220,3 +220,9 @@ models only -- Swift Mini (Tiny), Swift (Base) and Prime (Small,
 recommended). Prime Max (Medium) and Ultra (Large-v3) removed; a
 saved config naming a removed model migrates to Prime, keeping all
 other settings.
+
+Version 2026.14 (internal build 34): model dropdown toggle fixed --
+clicking the picker opens it, clicking again closes it (the
+focus-out close no longer lets the same click reopen it), Escape /
+clicking away / selecting still close it, and the arrow triangle
+points up while open, down while closed.

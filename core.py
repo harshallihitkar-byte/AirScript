@@ -90,7 +90,7 @@ def download_percent(done, total):
 # VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. At a year
 # change, set VERSION_YEAR to the new year and VERSION_FIRST_BUILD to
 # that year's first build number before pushing it.
-APP_BUILD = 33
+APP_BUILD = 34
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 
@@ -115,6 +115,17 @@ def pill_position(work_area, width=92, height=24, bottom_margin=18):
     x = left + (right - left - int(width)) // 2
     y = bottom - int(height) - int(bottom_margin)
     return x, y
+
+def dropdown_toggle_action(is_open, seconds_since_close=None):
+    """Model dropdown click behaviour: open -> close; closed ->
+    open, except a click landing within 0.3s of a focus-out close
+    (clicking the picker while open first steals focus, closing the
+    popup, then delivers the click) must stay closed, not reopen."""
+    if is_open:
+        return "close"
+    if seconds_since_close is not None and seconds_since_close < 0.3:
+        return "ignore"
+    return "open"
 
 def ribbon_points(width=92, height=24, phase=0.0, amplitude=0.0,
                   phase_offset=0.0, amplitude_scale=1.0, samples=41):
