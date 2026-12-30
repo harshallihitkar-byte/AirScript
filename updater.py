@@ -179,7 +179,9 @@ def build_install_script(base_dir, staging_dir, current_build, pid):
     created, so execution policy / antivirus silently blocked
     `powershell -ExecutionPolicy Bypass -WindowStyle Hidden`. cmd.exe
     batch files are not subject to PowerShell execution policy. The
-    installer window is visible (minimised) and it logs to
+    installer console is hidden (2026.19, Harshal asked for no command
+    prompt; CREATE_NO_WINDOW + SW_HIDE -- hiding cmd is not the old
+    PowerShell problem, which was execution policy) and it logs to
     airscript-update.log IN THE APP FOLDER, where it can be found.
     launch_installer also writes the first log line from Python before
     starting cmd, so the log exists even if cmd itself fails to start.
@@ -268,6 +270,39 @@ exit /b 0
     return script
 
 
+def installer_command(bat_path):
+    """Command that runs the batch installer directly (no `start`,
+    which would open a visible/minimised console window)."""
+    return ["cmd.exe", "/c", bat_path]
+
+
+def installer_popen_kwargs(base_dir):
+    """Popen kwargs that run the installer with NO command-prompt
+    window at all: CREATE_NO_WINDOW (no console is created, so the
+    batch file and its robocopy/taskkill/certutil children cannot
+    flash a prompt either), SW_HIDE as belt-and-braces, stdio to
+    DEVNULL, and a new process group so quitting AirScript right
+    after launch cannot take the installer down with it. The batch
+    script still logs every step to airscript-update.log."""
+    create_no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    new_process_group = getattr(
+        subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+    kwargs = {
+        "cwd": base_dir,
+        "close_fds": True,
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "creationflags": create_no_window | new_process_group,
+    }
+    if sys.platform == "win32":
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = subprocess.SW_HIDE
+        kwargs["startupinfo"] = startupinfo
+    return kwargs
+
+
 def launch_installer(base_dir, staging_dir, current_build):
     """Write + start the batch installer. Caller must then quit
     AirScript promptly so the script can replace files and restart it.
@@ -286,8 +321,9 @@ def launch_installer(base_dir, staging_dir, current_build):
     with open(bat_path, "w", encoding="ascii", errors="replace",
               newline="\r\n") as f:
         f.write(script)
-    # Visible (minimised) console: a hidden script that silently never
-    # runs is exactly the failure this replaces.
-    subprocess.Popen(
-        ["cmd.exe", "/c", "start", "/min", "AirScript Update", bat_path],
-        cwd=base_dir, close_fds=True)
+    # No command-prompt window (2026.19): CREATE_NO_WINDOW + SW_HIDE.
+    # The first log line above is already written, and the batch
+    # script logs each step, so a failure is still diagnosable from
+    # airscript-update.log even though nothing is shown.
+    subprocess.Popen(installer_command(bat_path),
+                     **installer_popen_kwargs(base_dir))

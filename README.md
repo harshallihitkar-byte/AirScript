@@ -26,7 +26,7 @@ The exe cannot be built on Linux — PyInstaller does not cross-compile.
 | `language` | `en` | Whisper language code; `""` = auto-detect |
 | `cleanup` | `true` | Remove um/uh, fix capitals/punctuation (local rules) |
 | `symbol_commands` | `true` | Spoken symbols: at sign → @, hash tag → #, new line/paragraph, full stop, question mark, comma, colon, slash, underscore, brackets, dollar/rupee/percent/plus signs |
-| `grammar_fix` | `true` | Fix basic grammar with local rules (a/an, subject-verb, contractions, doubled words) -- instant, offline, no AI |
+| `grammar_fix` | `true` | Fix basic grammar with local rules (a/an, subject-verb, auxiliary patterns like does it does -> does it do and does he has -> does he have, contractions, doubled words) -- instant, offline, no AI |
 | `restore_clipboard` | `true` | Put your old clipboard back after pasting |
 | `min_seconds` | `0.3` | Ignore taps shorter than this |
 | `custom_vocabulary` | `""` | Names/terms to prefer, comma separated (also editable in app) |
@@ -77,9 +77,14 @@ copies the new build over (your `config.json` and log are excluded
 from the copy, so they are never overwritten), then restarts
 AirScript. No backup folder is created -- every version is on
 GitHub -- and leftover `<folder>.backup-buildN` folders from older
-installers are deleted automatically. The installer is a visible batch file
+installers are deleted automatically. The installer is a batch file
 (`airscript-updater.bat`) logging to `airscript-update.log` in the
-app folder -- no PowerShell, so execution policy cannot block it.
+app folder -- no PowerShell, so execution policy cannot block it --
+and since 2026.19 it runs with no command-prompt window at all
+(CREATE_NO_WINDOW + SW_HIDE; the log still records every step).
+Note the update that installs 2026.19 itself is launched by the
+older version, so that one may still show its minimised prompt;
+updates after it are hidden.
 
 The repo is public, so no token is needed for updates. Manual
 unzip-and-replace always still works.
@@ -248,3 +253,22 @@ often hears "add sign".
 
 Version 2026.18 (internal build 38): "at rate" also gives @
 (alongside "at the rate").
+
+Version 2026.19 (internal build 39): Grammar Fix patterns expanded --
+auxiliary + wrong verb form now fixes ("what does it does" -> "what
+does it do", "does he has" -> "does he have", "she does has",
+"they have does" -> "they have done", "have you have a car?" ->
+"do you have a car?", can/will/should/to + goes/has/went, question
+agreement do she -> does she, there is two files -> there are,
+their is -> there is, comparative then -> than, since two days ->
+for two days, yesterday night -> last night, double negatives,
+your welcome, its a -> it's a, and more), with inverted subjects
+guarded so correct "Does she have / Can he go / What does it do"
+stay untouched. Updater command prompt hidden: the batch installer
+runs with CREATE_NO_WINDOW + SW_HIDE and no visible/minimised
+console (log in airscript-update.log unchanged; the update TO
+2026.19 is launched by the old version and may still show its
+prompt, later updates are hidden). Settings heading 'g' descender
+fix, second attempt: explicit 62px heading box with the subtitle
+lowered clear of the descender tail, plus descender padding on the
+toggle-row / Custom Vocabulary / Home headings.

@@ -557,10 +557,17 @@ class Dictation:
         return c
 
     def _label(self, parent, x, y, text, font, fg, anchor="nw", bg=None,
-               pady=0):
+               pady=0, height=None):
         lab = tk.Label(parent, text=text, font=font, bg=bg or self.t["bg"],
                        fg=fg, bd=0, padx=0, pady=pady)
-        lab.place(x=x, y=y, anchor=anchor)
+        if height is not None:
+            # Explicit taller box: text centres inside it, so serif
+            # descenders (the 'g' in Settings) get real room above
+            # and below instead of being clipped by the tight
+            # font-metrics box Tk computes at pady=0.
+            lab.place(x=x, y=y, anchor=anchor, height=height)
+        else:
+            lab.place(x=x, y=y, anchor=anchor)
         return lab
 
     def _rounded_button(self, parent, x, y, w, h, r, text, font,
@@ -769,8 +776,8 @@ class Dictation:
                         style="arc", outline=t["accent"], width=4)
         logo.create_line(56, 86, 56, 100, fill=t["accent"], width=4)
         logo.create_line(41, 100, 71, 100, fill=t["accent"], width=4)
-        self._label(r, cx, 250, "AirScript", (SERIF, 36, "bold"),
-                    t["ink"], anchor="n")
+        self._label(r, cx, 242, "AirScript", (SERIF, 36, "bold"),
+                    t["ink"], anchor="n", pady=8)
         self._label(r, cx, 316, "Offline dictation \u2014 hold, speak, release",
                     (SANS, 13), t["sub"], anchor="n")
         # Hotkey chips row at y=354..400 ([Ctrl] + [Win] hold to talk).
@@ -819,9 +826,9 @@ class Dictation:
                       outline=t["edge"], width=1)
         # Headings centred on the window's central line (vocab-centred
         # preview), like the rest of Home.
-        self._label(r, cx, 556, "Custom Vocabulary",
+        self._label(r, cx, 552, "Custom Vocabulary",
                     (SERIF, 16, "bold"), t["ink"], anchor="n",
-                    bg=t["card"])
+                    bg=t["card"], pady=4)
         self._label(r, cx, 586,
                     "Names and terms AirScript should recognise",
                     (SANS, 11), t["sub"], anchor="n", bg=t["card"])
@@ -899,7 +906,7 @@ class Dictation:
     def _build_settings(self, r, t):
         """Grouped settings (settings-spacing preview, balanced
         vertical rhythm, 28px section gaps): centred Settings
-        heading at y=104 + subtitle at 152, toggles card
+        heading in a 62px box at y=95 (descender room) + subtitle at 158, toggles card
         y=182..446 with evenly spaced 66px rows (rows stay
         left-text / right-toggle for readability), centred Model
         heading at 462, picker y=490..542, downloaded note at
@@ -907,13 +914,15 @@ class Dictation:
         y=584 divider, ending at 714 with balanced bottom margin.
         Custom Vocabulary is Home only."""
         cx = self.WIN_W // 2
-        # pady + y offset: Lora's 'g' descender exceeds the tight
-        # label box at pady=0 and was cut / painted over by the
-        # subtitle. Taller box, same visual top (98 + 6), subtitle
-        # dropped to 152 for clear line spacing under the descender.
-        self._label(r, cx, 98, "Settings", (SERIF, 26, "bold"),
-                    t["ink"], anchor="n", pady=6)
-        self._label(r, cx, 152, "Dictation, model and updates",
+        # Lora's 'g' descender was still cut after the pady=6 fix
+        # (Harshal's screenshot, 30 Dec), so the heading now gets an
+        # explicit 62px-tall box (y=95..157, text centred inside --
+        # roughly 24px of room around the glyphs) and the subtitle
+        # drops to 158, clear below the descender tail. Card stays
+        # at y=182; subtitle (~16px) ends ~174, gap preserved.
+        self._label(r, cx, 95, "Settings", (SERIF, 26, "bold"),
+                    t["ink"], anchor="n", height=62)
+        self._label(r, cx, 158, "Dictation, model and updates",
                     (SANS, 11), t["sub"], anchor="n")
         card = self._canvas(r, 48, 182, 614, 264)
         card.configure(bg=t["bg"])
@@ -1023,8 +1032,9 @@ class Dictation:
     def _toggle_row(self, parent, y, title, desc, var, on_flip=None):
         """One settings-card row at preview y; switch 54x31 at x=580."""
         t = self.t
-        self._label(parent, 76, y, title, (SERIF, 14, "bold"), t["ink"],
-                    bg=t["card"])
+        # pady/y offset: descender room for Grammar/Symbol/Clipboard
+        self._label(parent, 76, y - 4, title, (SERIF, 14, "bold"),
+                    t["ink"], bg=t["card"], pady=4)
         self._label(parent, 76, y + 28, desc, (SANS, 11), t["sub"],
                     bg=t["card"])
         switch = tk.Canvas(parent, width=54, height=31, bg=t["card"],

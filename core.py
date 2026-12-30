@@ -93,7 +93,7 @@ def download_percent(done, total):
 # the app; the workflow reads APP_VERSION from here for the tag/title.
 # At a year change, set VERSION_YEAR to the new year and
 # VERSION_FIRST_BUILD to that year's first build number before pushing.
-APP_BUILD = 38
+APP_BUILD = 39
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 
@@ -272,6 +272,16 @@ _WORD_FIXES = {
     "equipments": "equipment", "softwares": "software",
     "childrens": "children", "peoples": "people",
     "mens": "men", "womens": "women", "lifes": "lives",
+    "homeworks": "homework", "moneys": "money",
+    "luggages": "luggage", "baggages": "baggage",
+    "jewelleries": "jewellery", "jewelries": "jewelry",
+    "stationeries": "stationery", "sceneries": "scenery",
+    "knowledges": "knowledge", "traffics": "traffic",
+    "sheeps": "sheep", "deers": "deer", "gooses": "geese",
+    "tooths": "teeth", "foots": "feet", "oxes": "oxen",
+    "inspite": "in spite", "irregardless": "regardless",
+    "supposably": "supposedly", "gooder": "better",
+    "bestest": "best", "worstest": "worst",
 }
 # he/she/it + base verb -> third-person form (common verbs only)
 _THIRD_PERSON = {
@@ -296,6 +306,34 @@ _THIRD_PERSON = {
     "continue": "continues", "lead": "leads", "consider": "considers",
     "happen": "happens", "matter": "matters", "depend": "depends",
     "belong": "belongs", "exist": "exists", "cost": "costs",
+    "check": "checks", "update": "updates", "create": "creates",
+    "delete": "deletes", "remove": "removes", "save": "saves",
+    "copy": "copies", "paste": "pastes", "click": "clicks",
+    "type": "types", "search": "searches", "find": "finds",
+    "fix": "fixes", "solve": "solves", "explain": "explains",
+    "describe": "describes", "suggest": "suggests",
+    "recommend": "recommends", "require": "requires",
+    "include": "includes", "contain": "contains",
+    "provide": "provides", "support": "supports",
+    "enable": "enables", "disable": "disables",
+    "connect": "connects", "disconnect": "disconnects",
+    "restart": "restarts", "close": "closes", "mean": "means",
+    "download": "downloads", "upload": "uploads",
+    "install": "installs", "process": "processes",
+    "finish": "finishes", "complete": "completes",
+    "prepare": "prepares", "receive": "receives",
+    "accept": "accepts", "reject": "rejects", "reply": "replies",
+    "agree": "agrees", "decide": "decides", "choose": "chooses",
+    "forget": "forgets", "hate": "hates", "prefer": "prefers",
+    "believe": "believes", "hope": "hopes", "wish": "wishes",
+    "arrive": "arrives", "return": "returns", "reach": "reaches",
+    "stay": "stays", "wait": "waits", "listen": "listens",
+    "watch": "watches", "read": "reads", "drive": "drives",
+    "eat": "eats", "drink": "drinks", "sleep": "sleeps",
+    "wake": "wakes", "buy": "buys", "sell": "sells",
+    "keep": "keeps", "hold": "holds", "catch": "catches",
+    "teach": "teaches", "learn": "learns", "study": "studies",
+    "understand": "understands", "remember": "remembers",
 }
 # did + past tense -> base form ("did not went" -> "did not go")
 _DID_BASE = {
@@ -311,6 +349,11 @@ _DID_BASE = {
     "slept": "sleep", "understood": "understand", "did": "do",
     "spent": "spend", "grew": "grow", "fell": "fall", "taught": "teach",
     "caught": "catch", "sold": "sell", "heard": "hear", "read": "read",
+    "had": "have", "has": "have", "does": "do", "was": "be",
+    "were": "be", "became": "become", "sang": "sing",
+    "stole": "steal", "threw": "throw", "wore": "wear",
+    "drew": "draw", "flew": "fly", "forgot": "forget",
+    "understood": "understand", "chose": "choose",
 }
 # have/has/had + wrong participle ("have went" -> "have gone")
 _PARTICIPLE = {
@@ -326,6 +369,74 @@ _COMPARATIVES = ("better", "worse", "bigger", "smaller", "faster",
                  "slower", "easier", "harder", "higher", "lower",
                  "longer", "shorter", "stronger", "weaker", "richer",
                  "poorer", "older", "younger", "cheaper", "safer")
+_SUPERLATIVES = ("best", "worst", "biggest", "smallest", "fastest",
+                 "slowest", "easiest", "hardest", "highest", "lowest",
+                 "longest", "shortest", "strongest", "weakest",
+                 "richest", "poorest", "oldest", "youngest",
+                 "cheapest", "safest")
+# Wrong verb form after an auxiliary (do/does/did, a modal, or "to"):
+# the auxiliary already carries tense/person, so the main verb must be
+# the base form -- "does it does" -> "does it do", "does he has" ->
+# "does he have", "can she goes" -> "can she go", "to went" -> "to go".
+# Built by reversing the tables above, plus a few irregulars.
+_BASE_FORM = {v: k for k, v in _THIRD_PERSON.items()}
+_BASE_FORM.update(_DID_BASE)
+_BASE_FORM.update({
+    "done": "do",
+    "gone": "go", "seen": "see", "taken": "take", "given": "give",
+    "written": "write", "spoken": "speak", "eaten": "eat",
+    "forgotten": "forget", "broken": "break", "chosen": "choose",
+    "driven": "drive", "begun": "begin", "known": "know",
+    "fallen": "fall", "stolen": "steal", "worn": "wear",
+    "thrown": "throw", "drawn": "draw", "flown": "fly",
+    "grown": "grow", "sung": "sing", "become": "become",
+})
+_BASE_FORM.pop("become", None)
+# be-forms only fix after a modal / "to" ("can is" -> "can be");
+# after do/does/did they are left alone ("does it was" is ambiguous).
+for _be in ("is", "are", "am", "was", "were"):
+    _BASE_FORM.pop(_be, None)
+_BE_FORMS = ("is", "are", "am", "was", "were")
+# Regular verbs: generate -s/-es/-ies and -ed forms so "does it
+# processes / did you checked / can he updates" also fix.
+_REGULAR_VERBS = (
+    "work check update create delete remove save copy paste click type "
+    "search fix solve explain describe suggest recommend require include "
+    "provide support enable disable connect disconnect restart close "
+    "download upload install process finish complete prepare receive "
+    "accept reject reply agree decide hate prefer believe hope wish "
+    "arrive return stay wait listen watch study call ask help talk turn "
+    "start show play move live change follow stop allow add open walk "
+    "offer remember appear serve send build continue consider happen "
+    "matter depend belong exist cost want need like look use seem "
+    "learn watch fix pass miss wish push pull clean clear count "
+    "dictate record transcribe paste edit format align design develop"
+).split()
+for _v in _REGULAR_VERBS:
+    if _v.endswith(("s", "x", "z", "ch", "sh")):
+        _BASE_FORM.setdefault(_v + "es", _v)
+    elif _v.endswith("y") and _v[-2] not in "aeiou":
+        _BASE_FORM.setdefault(_v[:-1] + "ies", _v)
+    else:
+        _BASE_FORM.setdefault(_v + "s", _v)
+    if _v.endswith("e"):
+        _BASE_FORM.setdefault(_v + "d", _v)
+    elif _v.endswith("y") and _v[-2] not in "aeiou":
+        _BASE_FORM.setdefault(_v[:-1] + "ied", _v)
+    else:
+        _BASE_FORM.setdefault(_v + "ed", _v)
+# Doubled-consonant past forms of common short verbs
+for _past, _base in (("stopped", "stop"), ("dropped", "drop"),
+                     ("planned", "plan"), ("tried", "try"),
+                     ("copied", "copy"), ("studied", "study"),
+                     ("replied", "reply"), ("applied", "apply")):
+    _BASE_FORM[_past] = _base
+
+def _base_of(word):
+    """Base form if `word` is a wrong form after an auxiliary, else None.
+    Generic -ies/-es/-s stripping is deliberately NOT used: only known
+    verbs fix, so nouns after an auxiliary are never mangled."""
+    return _BASE_FORM.get(word.lower())
 
 def _match_case(original, replacement):
     if original[:1].isupper():
@@ -338,9 +449,12 @@ def fix_grammar(text):
     Fixes: a/an, subject-verb agreement with pronouns, missing
     apostrophes in common contractions, doubled words, could/would/
     should 'of', did + past tense, have + wrong participle,
-    more + comparative, a few uncountable plurals, discuss about /
-    return back / repeat again. Meaning is never changed and
-    ambiguous cases are left untouched."""
+    auxiliary patterns (does it does -> does it do, does he has ->
+    does he have, can she goes -> can she go, to went -> to go,
+    question agreement do she -> does she, has/have doubles),
+    there is/are, more + comparative, a few uncountable plurals,
+    discuss about / return back / repeat again. Meaning is never
+    changed and ambiguous cases are left untouched."""
     if not text:
         return text or ""
     t = text
@@ -361,39 +475,285 @@ def fix_grammar(text):
     # Redundant pairs
     for pat, rep in ((r"\bdiscuss\s+about\b", "discuss"),
                      (r"\breturn\s+back\b", "return"),
-                     (r"\brepeat\s+again\b", "repeat")):
+                     (r"\brepeat\s+again\b", "repeat"),
+                     (r"\brevert\s+back\b", "revert"),
+                     (r"\bdescribe\s+about\b", "describe"),
+                     (r"\bemphasize\s+on\b", "emphasize"),
+                     (r"\bcope\s+up\s+with\b", "cope with"),
+                     (r"\bsimilar\s+like\b", "similar to"),
+                     (r"\bsame\s+like\b", "same as"),
+                     (r"\byesterday\s+night\b", "last night"),
+                     (r"\btoday\s+morning\b", "this morning"),
+                     (r"\btoday\s+evening\b", "this evening"),
+                     (r"\btoday\s+night\b", "tonight"),
+                     (r"\byour\s+welcome\b", "you're welcome")):
         t = re.sub(pat, lambda m, r=rep: _match_case(m.group(0), r),
                    t, flags=re.I)
-    # Subject-verb agreement with pronouns
     def _sub(pat, fn):
         nonlocal t
         t = re.sub(pat, fn, t, flags=re.I)
-    _sub(r"\bI\s+(is|are|were)\b",
+    # Guard against a preceding auxiliary: in "Does she have / Can
+    # he go / Does everyone have" the following subject + base verb
+    # is CORRECT and must not be "fixed" to has/goes.
+    _guard = "".join(r"(?<!\b" + w + r" )" for w in (
+        "do", "does", "did", "don't", "doesn't", "didn't", "can",
+        "could", "will", "would", "shall", "should", "may", "might",
+        "must", "can't", "couldn't", "won't", "wouldn't", "shouldn't",
+        "has", "have", "had", "is", "are", "was", "were", "to"))
+    # most + superlative / more good|bad / comparative + then
+    _sub(r"\bmost\s+(" + "|".join(_SUPERLATIVES) + r")\b",
+         lambda m: _match_case(m.group(0), m.group(1)))
+    _sub(r"\bmore\s+(good|bad)\b",
+         lambda m: _match_case(m.group(0),
+                               "better" if m.group(1).lower() == "good"
+                               else "worse"))
+    _sub(r"\b(" + "|".join(_COMPARATIVES) + r"|more|less|rather|other|sooner)\s+then\b",
+         lambda m: m.group(1) + " than")
+    # since + duration -> for ("since two days" -> "for two days";
+    # "since Monday / since 2020" stay untouched)
+    _sub(r"\bsince\s+(the\s+last|last)\s+(\d+|two|three|four|five|six|"
+         r"seven|eight|nine|ten)\s+(days|weeks|months|years)\b",
+         lambda m: _match_case(m.group(0), "for the last") + " " +
+         m.group(2) + " " + m.group(3))
+    _sub(r"\bsince\s+(\d+|two|three|four|five|six|seven|eight|nine|ten)"
+         r"\s+(days|weeks|months|years|hours|minutes)\b",
+         lambda m: _match_case(m.group(0), "for") + " " + m.group(1) +
+         " " + m.group(2))
+    # listen/wait/tell + pronoun
+    _sub(r"\blisten\s+(me|him|her|us|them)\b",
+         lambda m: _match_case(m.group(0), "listen to") + " " + m.group(1))
+    _sub(r"\bwait\s+(me|him|her|us|them)\b",
+         lambda m: _match_case(m.group(0), "wait for") + " " + m.group(1))
+    _sub(r"\btell\s+to\s+(me|him|her|us|them)\b",
+         lambda m: _match_case(m.group(0), "tell") + " " + m.group(1))
+    # its -> it's before a/an/the/not or a verb-ing; their is/are -> there
+    _sub(r"\bits\s+(a|an|the|not|very|so|too)\b",
+         lambda m: _match_case(m.group(0), "it's") + " " + m.group(1))
+    _sub(r"\bits\s+(\w+ing)\b",
+         lambda m: _match_case(m.group(0), "it's") + " " + m.group(1))
+    _sub(r"\btheir\s+(is|are|was|were)\b",
+         lambda m: _match_case(m.group(0), "there") + " " + m.group(1))
+    # there is/are agreement with clear quantifiers
+    _sub(r"\bthere\s+is\s+(two|three|four|five|six|seven|eight|nine|ten|"
+         r"many|several|few|both|multiple|\d{2,})\b",
+         lambda m: _match_case(m.group(0), "there are") + " " + m.group(1))
+    _sub(r"\bthere\s+was\s+(two|three|four|five|six|seven|eight|nine|ten|"
+         r"many|several|few|both|multiple|\d{2,})\b",
+         lambda m: _match_case(m.group(0), "there were") + " " + m.group(1))
+    _sub(r"\bthere\s+are\s+(a|an|one)\b",
+         lambda m: _match_case(m.group(0), "there is") + " " + m.group(1))
+    _sub(r"\bthere\s+were\s+(a|an|one)\b",
+         lambda m: _match_case(m.group(0), "there was") + " " + m.group(1))
+    _sub(r"\bthere\s+is\s+(people|children|men|women|files|problems|"
+         r"issues|options|things|ways|days|reasons|questions)\b",
+         lambda m: _match_case(m.group(0), "there are") + " " + m.group(1))
+    # this/that/these/those, everyone-type, people-type subjects
+    _sub(_guard + r"\b(this|that)\s+(are|were|have)\b",
+         lambda m: m.group(1) + " " + {"are": "is", "were": "was",
+                                        "have": "has"}[m.group(2).lower()])
+    _sub(_guard + r"\b(these|those)\s+(is|was|has)\b",
+         lambda m: m.group(1) + " " + {"is": "are", "was": "were",
+                                        "has": "have"}[m.group(2).lower()])
+    _sub(_guard + r"\b(everyone|everybody|someone|somebody|nobody|no one|each)"
+         r"\s+(are|were|have|do|don't)\b",
+         lambda m: m.group(1) + " " + {"are": "is", "were": "was",
+                                        "have": "has", "do": "does",
+                                        "don't": "doesn't"}[m.group(2).lower()])
+    _sub(_guard + r"\b(people|children|men|women)\s+(is|was|has|does|doesn't)\b",
+         lambda m: m.group(1) + " " + {"is": "are", "was": "were",
+                                        "has": "have", "does": "do",
+                                        "doesn't": "don't"}[m.group(2).lower()])
+    _sub(r"\bnews\s+are\b", lambda m: _match_case(m.group(0), "news is"))
+    # Double negative after n't: don't know nothing -> anything,
+    # doesn't have no money -> any money
+    _sub(r"\b(don't|doesn't|didn't|can't|couldn't|won't|wouldn't|"
+         r"shouldn't|haven't|hasn't)\s+(\w+)\s+(nothing|nobody|nowhere)\b",
+         lambda m: m.group(1) + " " + m.group(2) + " " +
+         {"nothing": "anything", "nobody": "anybody",
+          "nowhere": "anywhere"}[m.group(3).lower()])
+    _sub(r"\b(don't|doesn't|didn't|can't|couldn't|won't|wouldn't|"
+         r"shouldn't|haven't|hasn't)\s+(\w+)\s+no\s+(\w+)\b",
+         lambda m: m.group(1) + " " + m.group(2) + " any " + m.group(3))
+    # between you and I; preposition + subject pronoun at clause end
+    _sub(r"\bbetween\s+you\s+and\s+I\b",
+         lambda m: _match_case(m.group(0), "between you and me"))
+    _sub(r"\b(for|with|to|from|by|about|before|after)\s+"
+         r"(I|he|she|we|they)(?=\s*(?:[,.!?;:]|$|\band\b))",
+         lambda m: m.group(1) + " " +
+         {"i": "me", "he": "him", "she": "her", "we": "us",
+          "they": "them"}[m.group(2).lower()])
+    # ---- Question / inverted auxiliary agreement ----
+    # do she -> does she, does they -> do they, has you -> have you,
+    # have he -> has he, is they -> are they, are he -> is he, etc.
+    _sub(r"\bdo\s+(he|she|it)\b",
+         lambda m: _match_case(m.group(0), "does") + " " + m.group(1))
+    _sub(r"\bdoes\s+(I|you|we|they)\b",
+         lambda m: _match_case(m.group(0), "do") + " " + m.group(1))
+    _sub(r"\bdon't\s+(he|she|it)\b",
+         lambda m: _match_case(m.group(0), "doesn't") + " " + m.group(1))
+    _sub(r"\bdoesn't\s+(I|you|we|they)\b",
+         lambda m: _match_case(m.group(0), "don't") + " " + m.group(1))
+    _sub(r"\bhas\s+(I|you|we|they)\b",
+         lambda m: _match_case(m.group(0), "have") + " " + m.group(1))
+    _sub(r"\bhave\s+(he|she)\b",
+         lambda m: _match_case(m.group(0), "has") + " " + m.group(1))
+    _sub(r"\bhaven't\s+(he|she|it)\b",
+         lambda m: _match_case(m.group(0), "hasn't") + " " + m.group(1))
+    _sub(r"\bhasn't\s+(I|you|we|they)\b",
+         lambda m: _match_case(m.group(0), "haven't") + " " + m.group(1))
+    _sub(r"\bis\s+(you|we|they)\b",
+         lambda m: _match_case(m.group(0), "are") + " " + m.group(1))
+    _sub(r"\bis\s+I\b", lambda m: _match_case(m.group(0), "am I"))
+    _sub(r"\bare\s+(he|she|it)\b",
+         lambda m: _match_case(m.group(0), "is") + " " + m.group(1))
+    _sub(r"\bare\s+I\b", lambda m: _match_case(m.group(0), "am I"))
+    _sub(r"\bwas\s+(you|we|they)\b",
+         lambda m: _match_case(m.group(0), "were") + " " + m.group(1))
+    _sub(r"\bwere\s+(he|she|it|I)\b",
+         lambda m: _match_case(m.group(0), "was") + " " + m.group(1))
+    _sub(r"\bwasn't\s+(you|we|they)\b",
+         lambda m: _match_case(m.group(0), "weren't") + " " + m.group(1))
+    _sub(r"\bweren't\s+(he|she|it|I)\b",
+         lambda m: _match_case(m.group(0), "wasn't") + " " + m.group(1))
+    # ---- has/have doubles ----
+    # "have you have a car?" -> "do you have a car?";
+    # "has he have finished?" -> "has he finished?" (drop second have
+    # when a participle follows, else the question is do/does + have)
+    _participles = set(_PARTICIPLE.values()) | {
+        "done", "gone", "seen", "been", "had", "finished", "completed",
+        "checked", "updated", "worked", "tried", "started", "stopped"}
+    def _have_have(m):
+        aux, subj, nxt = m.group(1), m.group(2), m.group(3)
+        if nxt.lower() in _participles or nxt.lower().endswith("ed"):
+            return f"{aux} {subj} {nxt}"
+        do = "does" if subj.lower() in ("he", "she", "it") else "do"
+        return f"{_match_case(aux, do)} {subj} have {nxt}"
+    _sub(r"\b(has|have)\s+(he|she|it|I|you|we|they)\s+have\s+(\w+)\b",
+         _have_have)
+    # he has have a car -> he has a car; they have has finished ->
+    # they have finished (drop the doubled second auxiliary)
+    _sub(r"\b(has|have|had)\s+(have|has)\b",
+         lambda m: m.group(1))
+    # has/have/had + subject + wrong participle: has he does -> done,
+    # have they went -> gone
+    _sub(r"\b(have|has|had)\s+(he|she|it|I|you|we|they)\s+(" +
+         "|".join(_PARTICIPLE) + r"|does)\b",
+         lambda m: m.group(1) + " " + m.group(2) + " " +
+         ("done" if m.group(3).lower() == "does"
+          else _PARTICIPLE[m.group(3).lower()]))
+    # ---- Auxiliary + wrong verb form -> base form ----
+    # does it does / does he has / do they goes / did she went /
+    # doesn't goes / can he goes / will she has / must went /
+    # she does has / he doesn't has (aux adjacent to the verb)
+    _aux = (r"(?:do|does|did|don't|doesn't|didn't|can|could|will|would|"
+            r"shall|should|may|might|must|cannot|can't|couldn't|won't|"
+            r"wouldn't|shouldn't|mustn't)")
+    _adv = r"(?:really|always|never|often|usually|just|also|actually)"
+    _verbs = "|".join(sorted(_BASE_FORM, key=len, reverse=True))
+    def _aux_verb(m):
+        base = _base_of(m.group(3))
+        if not base:
+            return m.group(0)
+        mid = (m.group(2) + " ") if m.group(2) else ""
+        return f"{m.group(1)} {mid}{base}"
+    for _ in range(2):  # twice: "does he has have" -> "does he have"
+        # aux + subject (+ adverb) + wrong verb (question order)
+        _sub(r"\b(" + _aux + r"(?:\s+not)?)\s+"
+             r"((?:he|she|it|I|you|we|they)(?:\s+" + _adv + r")?)\s+(" +
+             _verbs + r")\b", _aux_verb)
+        # aux + determiner + noun + wrong verb: does the system
+        # works / does this app has -> work / have
+        _sub(r"\b(" + _aux + r"(?:\s+not)?)\s+"
+             r"((?:the|this|that|my|your|his|her|our|their)\s+\w+)\s+(" +
+             _verbs + r")\b", _aux_verb)
+        # aux (+ adverb) + wrong verb (statement order)
+        _sub(r"\b(" + _aux + r"(?:\s+not)?)\s+"
+             r"((?:" + _adv + r")?)\s*(" + _verbs + r")\b", _aux_verb)
+        _sub(r"\b(has|have|had)\s+(have|has)\b", lambda m: m.group(1))
+    # modal / to + be-form: can is -> can be, want to is -> to be
+    _sub(r"\b(can|could|will|would|shall|should|may|might|must|to)\s+(" +
+         "|".join(_BE_FORMS) + r")\b",
+         lambda m: m.group(1) + " be")
+    # to + wrong verb: to went / to goes / to has / to does -> base
+    _sub(r"\bto\s+(" + _verbs + r")\b",
+         lambda m: _match_case(m.group(0), "to") + " " +
+         (_base_of(m.group(1)) or m.group(1)))
+    # let's + wrong verb: let's goes -> let's go
+    _sub(r"\blet's\s+(" + _verbs + r")\b",
+         lambda m: _match_case(m.group(0), "let's") + " " +
+         (_base_of(m.group(1)) or m.group(1)))
+    # Subject-verb agreement with pronouns (guarded, see above)
+    _sub(_guard + r"\bI\s+(is|are|were)\b",
          lambda m: "I " + ("am" if m.group(1).lower() != "were" else "was"))
-    _sub(r"\b(you|we|they)\s+(is|was)\b",
+    _sub(_guard + r"\b(you|we|they)\s+(is|was)\b",
          lambda m: m.group(1) + " " +
          ("are" if m.group(2).lower() == "is" else "were"))
-    _sub(r"\b(he|she|it)\s+(are|were)\b",
+    _sub(_guard + r"\b(he|she|it)\s+(are|were)\b",
          lambda m: m.group(1) + " " +
          ("is" if m.group(2).lower() == "are" else "was"))
-    _sub(r"\b(he|she|it)\s+don't\b", lambda m: m.group(1) + " doesn't")
-    _sub(r"\b(I|you|we|they)\s+doesn't\b",
+    _sub(_guard + r"\b(he|she|it)\s+don't\b", lambda m: m.group(1) + " doesn't")
+    _sub(_guard + r"\b(I|you|we|they)\s+doesn't\b",
          lambda m: m.group(1) + " don't")
-    _sub(r"\b(I|you|we|they)\s+has\b", lambda m: m.group(1) + " have")
-    _sub(r"\b(he|she|it)\s+have\b", lambda m: m.group(1) + " has")
+    _sub(_guard + r"\b(I|you|we|they)\s+has\b", lambda m: m.group(1) + " have")
+    _sub(_guard + r"\b(he|she|it)\s+have\b", lambda m: m.group(1) + " has")
+    _sub(_guard + r"\b(I|you|we|they)\s+does\b", lambda m: m.group(1) + " do")
+    _sub(_guard + r"\b(he|she|it)\s+do\b", lambda m: m.group(1) + " does")
+    _sub(_guard + r"\b(I|you|we|they)\s+hasn't\b",
+         lambda m: m.group(1) + " haven't")
+    _sub(_guard + r"\b(he|she|it)\s+haven't\b",
+         lambda m: m.group(1) + " hasn't")
+    _sub(_guard + r"\b(you|we|they)\s+wasn't\b",
+         lambda m: m.group(1) + " weren't")
+    _sub(_guard + r"\b(he|she|it|I)\s+weren't\b",
+         lambda m: m.group(1) + " wasn't")
     # he/she/it + base verb -> third person
-    _sub(r"\b(he|she|it)\s+(" + "|".join(_THIRD_PERSON) + r")\b",
+    _sub(_guard + r"\b(he|she|it)\s+(" + "|".join(_THIRD_PERSON) + r")\b",
          lambda m: m.group(1) + " " + _THIRD_PERSON[m.group(2).lower()])
-    # I/you/we/they + third-person form -> base (goes/does/has handled)
-    _sub(r"\b(I|you|we|they)\s+(goes|does)\b",
+    # everyone-type + base verb -> third person
+    _sub(_guard + r"\b(everyone|everybody|someone|somebody|nobody|no one)\s+(" +
+         "|".join(_THIRD_PERSON) + r")\b",
+         lambda m: m.group(1) + " " + _THIRD_PERSON[m.group(2).lower()])
+    # I/you/we/they + third-person form -> base: they goes/wants/works,
+    # we does, you has (has/does above; this covers every known verb)
+    _third_to_base = {v: k for k, v in _THIRD_PERSON.items()}
+    _sub(_guard + r"\b(I|you|we|they|people|children|men|women)\s+(" +
+         "|".join(sorted(_third_to_base, key=len, reverse=True)) + r")\b",
+         lambda m: m.group(1) + " " + _third_to_base[m.group(2).lower()])
+    # pronoun + be + wrong verb: he is go -> he goes, they are go ->
+    # they go, he is goes/has -> he goes/has, she is went -> she went.
+    # like/mean/close/open/clean/clear excluded: "she is like her
+    # mother", "he is mean", "it is close" are correct as spoken.
+    _be_exclude = {"like", "mean", "close", "open", "clean", "clear"}
+    _be_verbs = [v for v in _THIRD_PERSON if v not in _be_exclude]
+    def _be_base(m):
+        subj, verb = m.group(1), m.group(3).lower()
+        if subj.lower() in ("he", "she", "it"):
+            return f"{subj} {_THIRD_PERSON[verb]}"
+        return f"{subj} {verb}"
+    _sub(_guard + r"\b(he|she|it|I|you|we|they)\s+(is|am|are)\s+(" +
+         "|".join(_be_verbs) + r")\b", _be_base)
+    # present be + third-person form: he is goes/has -> he goes/has,
+    # they are goes/has -> they go/have (was/were + goes is left
+    # alone -- dropping was would change the tense)
+    _sub(_guard + r"\b(he|she|it|I|you|we|they)\s+(is|am|are)\s+(" +
+         "|".join(sorted(_third_to_base, key=len, reverse=True)) + r")\b",
          lambda m: m.group(1) + " " +
-         ("go" if m.group(2).lower() == "goes" else "do"))
+         (_third_to_base.get(m.group(3).lower(), m.group(3))
+          if m.group(1).lower() not in ("he", "she", "it")
+          else m.group(3)))
+    # be + past: she is went / they were came -> she went / they came
+    _sub(_guard + r"\b(he|she|it|I|you|we|they)\s+"
+         r"(is|am|are|was|were)\s+(went|came)\b",
+         lambda m: m.group(1) + " " + m.group(3))
     # did (not) + past tense -> base
     _sub(r"\b(did(?:\s+not|n't)?)\s+(" + "|".join(_DID_BASE) + r")\b",
          lambda m: m.group(1) + " " + _DID_BASE[m.group(2).lower()])
-    # have/has/had + wrong participle
-    _sub(r"\b(have|has|had)\s+(" + "|".join(_PARTICIPLE) + r")\b",
-         lambda m: m.group(1) + " " + _PARTICIPLE[m.group(2).lower()])
+    # have/has/had + wrong participle (incl. does -> done:
+    # they have does it -> they have done it)
+    _sub(r"\b(have|has|had)\s+(" + "|".join(_PARTICIPLE) + r"|does)\b",
+         lambda m: m.group(1) + " " +
+         ("done" if m.group(2).lower() == "does"
+          else _PARTICIPLE[m.group(2).lower()]))
     # a/an before vowel/consonant sound (common exceptions kept)
     _sub(r"\ba\s+([aeiou][a-z]*)\b",
          lambda m: m.group(0) if m.group(1).lower().startswith(

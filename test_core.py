@@ -206,6 +206,29 @@ class TestUpdater(unittest.TestCase):
                        "taskkill", "airscript-update.log",
                        r"%BASE%\airscript-update.log", "robocopy"):
             self.assertIn(needle, script)
+    def test_installer_runs_without_command_prompt(self):
+        # 2026.19: no visible/minimised console. The batch file runs
+        # directly under cmd with CREATE_NO_WINDOW + SW_HIDE, stdio
+        # to DEVNULL; logging to airscript-update.log is unchanged.
+        import subprocess as sp
+        cmd = updater.installer_command(r"C:\AirScript\airscript-updater.bat")
+        self.assertEqual(cmd[0], "cmd.exe")
+        self.assertNotIn("start", cmd)
+        self.assertNotIn("/min", cmd)
+        kwargs = updater.installer_popen_kwargs(r"C:\AirScript")
+        self.assertTrue(kwargs["creationflags"] & 0x08000000)  # NO_WINDOW
+        self.assertIs(kwargs["stdout"], sp.DEVNULL)
+        self.assertIs(kwargs["stderr"], sp.DEVNULL)
+        self.assertIs(kwargs["stdin"], sp.DEVNULL)
+    def test_settings_heading_descender_room(self):
+        # 2026.19: Settings 'g' still cut after pady=6, so the
+        # heading gets an explicit 62px box and a lower subtitle.
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "app.py"), encoding="utf-8") as f:
+            app = f.read()
+        self.assertIn('"Settings", (SERIF, 26, "bold")', app)
+        self.assertIn("height=62", app)
+        self.assertIn('cx, 158, "Dictation, model and updates"', app)
     def test_cleanup_old_backups_only_exact_siblings(self):
         with tempfile.TemporaryDirectory() as d:
             base = os.path.join(d, "AirScript")
@@ -341,13 +364,69 @@ class TestGrammar(unittest.TestCase):
             ("She go to school every day but yesterday she did not went.",
              "She goes to school every day but yesterday she did not go."),
             ("I could of finished it, but their was alot of work.",
-             "I could have finished it, but their was a lot of work."),
+             "I could have finished it, but there was a lot of work."),
             ("We have went to a apple store and bought an book.",
              "We have gone to an apple store and bought a book."),
             ("The the report is more better then before.",
-             "The report is better then before."),
+             "The report is better than before."),
             ("I dont think he have the informations.",
              "I don't think he has the information."),
+        ]
+        for src, want in cases:
+            self.assertEqual(fix_grammar(src), want, src)
+    def test_auxiliary_patterns(self):
+        # Harshal, 30 Dec: "So what does it does exactly?" passed
+        # through unchanged -- auxiliary + wrong verb form patterns.
+        cases = [
+            ("So what does it does exactly?",
+             "So what does it do exactly?"),
+            ("Does he has a car?", "Does he have a car?"),
+            ("She does has it.", "She does have it."),
+            ("He doesn't has it.", "He doesn't have it."),
+            ("They has does it.", "They have done it."),
+            ("Has he does it?", "Has he done it?"),
+            ("Have you have a car?", "Do you have a car?"),
+            ("Has he have a car?", "Does he have a car?"),
+            ("Has he have finished?", "Has he finished?"),
+            ("He has have a car.", "He has a car."),
+            ("How does it works?", "How does it work?"),
+            ("Do she goes?", "Does she go?"),
+            ("Does they has it?", "Do they have it?"),
+            ("What do it does?", "What does it do?"),
+            ("Can he goes?", "Can he go?"),
+            ("Will she has it?", "Will she have it?"),
+            ("She should has it.", "She should have it."),
+            ("It cannot goes there.", "It cannot go there."),
+            ("He does not has it.", "He does not have it."),
+            ("Does the system works?", "Does the system work?"),
+            ("Does this app has it?", "Does this app have it?"),
+            ("Does it processes data?", "Does it process data?"),
+            ("Did you checked it?", "Did you check it?"),
+            ("I want to went home.", "I want to go home."),
+            ("Let's goes home.", "Let's go home."),
+            ("They goes home and we wants it.",
+             "They go home and we want it."),
+            ("Everyone are happy and people is happy.",
+             "Everyone is happy and people are happy."),
+            ("He is go home.", "He goes home."),
+            ("She is went home.", "She went home."),
+            ("There is two files.", "There are two files."),
+            ("Their is a problem.", "There is a problem."),
+            ("It is more better then before.",
+             "It is better than before."),
+            ("Since two days I am waiting.",
+             "For two days I am waiting."),
+            ("Yesterday night I went.", "Last night I went."),
+            ("I don't know nothing.", "I don't know anything."),
+            ("He doesn't have no money.",
+             "He doesn't have any money."),
+            ("Your welcome.", "You're welcome."),
+            ("Its a good day.", "It's a good day."),
+            ("Listen me please.", "Listen to me please."),
+            ("Between you and I, it is fine.",
+             "Between you and me, it is fine."),
+            ("Is they going?", "Are they going?"),
+            ("Has you finished?", "Have you finished?"),
         ]
         for src, want in cases:
             self.assertEqual(fix_grammar(src), want, src)
@@ -355,6 +434,21 @@ class TestGrammar(unittest.TestCase):
         s = "She goes to school and they have finished the work."
         self.assertEqual(fix_grammar(s), s)
         self.assertEqual(fix_grammar(""), "")
+        # Inverted subjects after an auxiliary take the base verb:
+        # these must NOT become has/goes/does.
+        for s in ("Does she have a car?", "He does have it.",
+                  "What does it do?", "Can he go?",
+                  "Does everyone have it?", "Does this app have it?",
+                  "Has she finished?", "Have they finished?",
+                  "She is like her mother.", "He is mean.",
+                  "It is close.", "There are two files.",
+                  "There is a file.", "Since Monday, I have waited.",
+                  "I don't know anything.", "Your house is big.",
+                  "Its colour is red.", "Better than before.",
+                  "The best option.", "Listen to me.",
+                  "Give it to him.", "She has done it.",
+                  "I could have finished it."):
+            self.assertEqual(fix_grammar(s), s, s)
     def test_config_toggle_roundtrip(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "config.json")
