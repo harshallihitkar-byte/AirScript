@@ -6,7 +6,7 @@ from core import (Config, add_vocabulary_terms, apply_symbol_commands,
                   download_percent, downloaded_model_path, format_bytes,
                   is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
-                  normalize_vocabulary, parse_hotkey,
+                  normalize_vocabulary, parse_hotkey, ribbon_points,
                   transcribe_options, trim_silence, vocabulary_prompt)
 
 class TestClean(unittest.TestCase):
@@ -21,6 +21,31 @@ class TestClean(unittest.TestCase):
         self.assertEqual(clean_text("are you ready?"), "Are you ready?")
     def test_space_before_punct(self):
         self.assertEqual(clean_text("hello , world !"), "Hello, world!")
+
+class TestRibbon(unittest.TestCase):
+    def test_tapered_ends_and_bounds(self):
+        pts = ribbon_points(110, 28, phase=1.3, amplitude=7.2)
+        xs, ys = pts[0::2], pts[1::2]
+        self.assertEqual(len(xs), 41)
+        # Both ends settle on the centre line, inside the pill.
+        self.assertAlmostEqual(ys[0], 14.0)
+        self.assertAlmostEqual(ys[-1], 14.0)
+        self.assertGreater(xs[0], 14)          # clear of the left cap
+        self.assertLess(xs[-1], 96)            # clear of the right cap
+        self.assertTrue(all(14 - 7.2 <= y <= 14 + 7.2 for y in ys))
+        self.assertGreater(max(abs(y - 14) for y in ys), 4)  # real wave
+
+    def test_zero_amplitude_is_flat_and_phase_flows(self):
+        flat = ribbon_points(110, 28, phase=2.0, amplitude=0)
+        self.assertTrue(all(y == 14.0 for y in flat[1::2]))
+        a = ribbon_points(110, 28, phase=0.0, amplitude=7.2)
+        b = ribbon_points(110, 28, phase=0.8, amplitude=7.2)
+        self.assertNotEqual(a[1::2], b[1::2])  # wave moves with phase
+        # Echo strands stay within their scaled amplitude.
+        echo = ribbon_points(110, 28, phase=0.5, amplitude=7.2,
+                             phase_offset=-0.55, amplitude_scale=0.88)
+        self.assertTrue(all(abs(y - 14) <= 7.2 * 0.88 + 1e-9
+                            for y in echo[1::2]))
 
 class TestHotkey(unittest.TestCase):
     def test_ctrl_alt(self):
@@ -110,6 +135,7 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(version_label(21), "2026.01")
         self.assertEqual(version_label(22), "2026.02")
         self.assertEqual(version_label(30), "2026.10")
+        self.assertEqual(version_label(31), "2026.11")
         self.assertEqual(version_label(20), "build-20")  # pre-scheme
         self.assertEqual(APP_VERSION, version_label(APP_BUILD))
         # Updater accepts display-version tags as the same build.
@@ -187,11 +213,11 @@ class TestUpdater(unittest.TestCase):
 
 class TestSymbolCommands(unittest.TestCase):
     def test_at_and_hash_attach(self):
-        self.assertEqual(apply_symbol_commands("message at sign Sharad please"),
-                         "message @Sharad please")
+        self.assertEqual(apply_symbol_commands("message at sign AirScript please"),
+                         "message @AirScript please")
         self.assertEqual(apply_symbol_commands("hash tag release notes"),
                          "#release notes")
-        self.assertEqual(apply_symbol_commands("at the rate Sharad"), "@Sharad")
+        self.assertEqual(apply_symbol_commands("at the rate AirScript"), "@AirScript")
     def test_line_breaks(self):
         self.assertEqual(apply_symbol_commands("hello new line world", capitalize=True),
                          "Hello\nWorld")

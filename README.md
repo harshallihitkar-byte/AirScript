@@ -8,7 +8,7 @@ No account, no cloud, no word limit. Local Whisper (faster-whisper, **small** de
 2. Double-click **`install.bat`** (one time).
 3. Double-click **`run.bat`**.
 4. Click where you want text, hold **Ctrl+Alt** (either order), speak, release
-   either key. A small solid waveform pill at the bottom centre confirms
+   either key. A small frosted-glass pill with a flowing ribbon animation at the bottom centre confirms
    it while held / transcribing, then hides and text is pasted.
    First dictation downloads the model (~500 MB for small), then fully offline.
    ~1–3 s wait for 10 s speech on CPU; RAM ~1–2 GB.
@@ -62,7 +62,7 @@ Cleanup + config/hotkey logic, pure stdlib, runs anywhere.
 - Clipboard restore is best-effort (0.35 s delay); very slow apps could paste the old text.
 - Not yet tested on Harshal's PC: mic, global hotkey, tray, paste need the Windows check.
 
-Font: Lora (SIL OFL 1.1, licence in `fonts/OFL.txt`), bundled subset in `fonts_data.py`, registered privately at startup — no install needed. Floating pill: solid 110x28 capsule, waveform only, bottom-centre.
+Font: Lora (SIL OFL 1.1, licence in `fonts/OFL.txt`), bundled subset in `fonts_data.py`, registered privately at startup — no install needed. Floating pill: frosted-glass 110x28 capsule (translucent fill, glass edge, top sheen), Flowing Ribbon animation only (three layered tapered strands, gold in Light / blue-violet in Dark, eased amplitude, ~30fps), bottom-centre.
 
 ## Updates
 The Settings tab shows **Version YYYY.NN** (year-based: 2026.01, 2026.02,
@@ -191,3 +191,18 @@ Version 2026.09 (internal build 29): Home spacing -- the whole
 Home content block (medallion, title, hotkey chips, Record
 Shortcut, Ready status and Custom Vocabulary card) sits 10px
 lower, for balanced spacing below the top divider.
+
+Version 2026.10 (internal build 30): Grammar Fix toggle in Settings,
+on by default -- basic grammar fixed with local rules only (a/an,
+subject-verb agreement, contractions, doubled words), instant and
+offline, no AI and no speed loss.
+
+Version 2026.11 (internal build 31): Flowing Ribbon pill animation
+(preview B) replaces the five waveform bars -- three layered,
+tapered ribbon strands flowing left-to-right in a frosted-glass
+110x28 capsule (translucent fill, bright glass edge, inner hairline
+and top sheen; gold in White/Gold, blue-violet in Dark Glass Blue,
+amber while transcribing), with eased amplitude between ready /
+listening / transcribing and elapsed-time ~30fps timing for a
+cleaner, more premium glide. The Symbol Commands example now reads
+"at sign AirScript" -> @AirScript.

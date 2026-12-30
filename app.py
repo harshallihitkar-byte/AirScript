@@ -10,7 +10,7 @@ from core import (APP_BUILD, APP_VERSION, Config, MODEL_FILES,
                   clean_text, fix_grammar, download_percent, downloaded_model_path,
                   format_bytes, is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
-                  normalize_vocabulary, parse_hotkey,
+                  normalize_vocabulary, parse_hotkey, ribbon_points,
                   transcribe_options, trim_silence, version_label,
                   MODELS, MODEL_LABELS)
 import updater
@@ -29,12 +29,20 @@ THEMES = {
                   sub="#7a6e5c", faint="#b0a28a", accent="#b08d2a",
                   accent_dark="#96741f", soft="#f4eacd", pill_edge="#d6be82",
                   pill_bg="#fffdf8", pill_text="#2b2620", toggle_off="#d8cebc",
+                  ribbon="#df9d12", ribbon_echo="#f0c75e",
+                  ribbon_shadow="#b9851f", glass_bg="#fbf6e9",
+                  glass_sheen="#ffffff", glass_shade="#eadfc4",
+                  glass_edge="#d9bd7a", glass_alpha=0.90,
                   transcribing="#c98a1b", tray_bg=(255,253,248),
                   tray_soft=(244,234,205), tray_accent=(176,141,42)),
     "dark": dict(bg="#0b1220", card="#121e33", edge="#24365a", ink="#eaf2ff",
                  sub="#a9bcd8", faint="#7d90b3", accent="#38bdf8",
                  accent_dark="#0284c7", soft="#16324f", pill_edge="#2b4a73",
                  pill_bg="#0e1930", pill_text="#eaf2ff", toggle_off="#2a3d5f",
+                 ribbon="#38bdf8", ribbon_echo="#818cf8",
+                 ribbon_shadow="#2563eb", glass_bg="#13233f",
+                 glass_sheen="#4a739e", glass_shade="#0a1526",
+                 glass_edge="#5b8cc0", glass_alpha=0.92,
                  transcribing="#fbbf24", tray_bg=(11,18,32),
                  tray_soft=(22,50,79), tray_accent=(56,189,248)),
 }
@@ -236,8 +244,8 @@ def _acquire_single_instance():
 
 class Overlay:
     """Always-on-top floating pill, bottom-centre: small solid 110x28
-    capsule, waveform only (no text/time, no side circles, no
-    transparency), both themes.
+    frosted-glass capsule with the Flowing Ribbon animation only
+    (no text/time, no side circles), both themes.
     All methods are safe to call from worker threads (marshalled to Tk)."""
 
     W, H = 110, 28
@@ -249,6 +257,8 @@ class Overlay:
         self.t = THEMES[self.theme]
         self.state = None          # None (hidden) | ready | listening | transcribing
         self._phase = 0.0
+        self._amplitude = 0.0      # eased toward each state's target
+        self._last_tick = None
         self._tick_id = None
         self._hide_id = None
         win = tk.Toplevel(root)
@@ -260,7 +270,7 @@ class Overlay:
         except tk.TclError:
             pass                               # non-Windows: pill still shows
         try:
-            win.attributes("-alpha", 1.0)  # solid pill, no transparency
+            win.attributes("-alpha", self.t["glass_alpha"])  # frosted glass
         except tk.TclError:
             pass
         win.configure(bg=self._TRANSPARENT)
@@ -273,28 +283,88 @@ class Overlay:
         self.canvas.pack()
         self._draw_pill()
         self._started = None
-        cy = self.H // 2
-        # waveform only, centred: 5 clean bars, no text/time/dot/circles
-        self.bars = [self.canvas.create_line(self._bar_x(i), cy, self._bar_x(i), cy,
-                                             fill=self.t["accent"], width=3, capstyle="round")
-                     for i in range(5)]
+        # Flowing Ribbon (preview B): three layered strands -- a soft
+        # shadow, a pale echo and the main ribbon -- all tapered to
+        # the centre line at both ends. No text/time/dot/circles.
+        # (phase offset, amplitude scale, line width) back-to-front.
+        self._ribbon_specs = ((0.65, 0.78, 2.0),
+                              (-0.55, 0.88, 2.5),
+                              (0.0, 1.0, 4.0))
+        self.ribbons = [
+            self.canvas.create_line(
+                *ribbon_points(self.W, self.H, phase_offset=offset),
+                fill=self.t["ribbon"], width=width, smooth=True,
+                splinesteps=24, capstyle="round", joinstyle="round")
+            for offset, _scale, width in self._ribbon_specs]
+        self._paint_ribbon()
         win.withdraw()
 
-    def _bar_x(self, i):
-        return self.W // 2 + (i - 2) * 8
+    def _capsule_points(self, inset=1.0):
+        """Capsule outline points (semicircular ends) at an inset."""
+        r = self.H / 2.0 - inset
+        pts = []
+        for cx, start in ((self.W - self.H / 2.0, -90),
+                          (self.H / 2.0, 90)):   # right cap, then left
+            for a in range(start, start + 181, 6):
+                rad = math.radians(a)
+                pts += [cx + r * math.cos(rad),
+                        self.H / 2.0 + r * math.sin(rad)]
+        return pts
+
+    def _capsule_arc(self, inset, top=True):
+        """Top (sheen) or bottom (shade) arc of the capsule."""
+        r = self.H / 2.0 - inset
+        cy = self.H / 2.0
+        left, right = cy, self.W - cy
+        pts = []
+        if top:    # left cap up, across the top, right cap down
+            spans = ((left, 180, 270), (right, 270, 360))
+        else:      # right cap down, across the bottom, left cap up
+            spans = ((right, 0, 90), (left, 90, 180))
+        for cx, start, end in spans:
+            for a in range(start, end + 1, 6):
+                rad = math.radians(a)
+                pts += [cx + r * math.cos(rad), cy + r * math.sin(rad)]
+        return pts
 
     def _draw_pill(self):
-        # One proper capsule only -- semicircular ends, no side circles.
-        c, w, h, r, t = self.canvas, self.W, self.H, self.H // 2, self.t
-        pts = []
-        for cx, start in ((w - r, -90), (r, 90)):   # right cap, then left cap
-            for a in range(start, start + 181, 10):
-                rad = math.radians(a)
-                pts += [cx + (r - 1) * math.cos(rad), r + (r - 1) * math.sin(rad)]
-        pill = c.create_polygon(pts, smooth=False,
-                                fill=t["pill_bg"], outline=t["pill_edge"], width=1)
-        self._pill_items = [pill]
-        c.tag_lower(pill)
+        # Frosted glass capsule: translucent theme fill (window alpha
+        # in _show/set_theme), bright glass edge, an inner hairline,
+        # a top sheen arc and a soft bottom shade -- one proper
+        # capsule only, semicircular ends, no side circles.
+        c, t = self.canvas, self.t
+        items = [
+            c.create_polygon(self._capsule_points(1.0), smooth=False,
+                             fill=t["glass_bg"], outline=t["glass_edge"],
+                             width=1),
+            c.create_polygon(self._capsule_points(2.5), smooth=False,
+                             fill="", outline=t["glass_sheen"], width=1),
+            c.create_line(*self._capsule_arc(3.5, top=True),
+                          fill=t["glass_sheen"], width=2,
+                          capstyle="round", joinstyle="round"),
+            c.create_line(*self._capsule_arc(3.5, top=False),
+                          fill=t["glass_shade"], width=1,
+                          capstyle="round", joinstyle="round"),
+        ]
+        self._pill_items = items
+        for item in reversed(items):   # fill at back, sheen/shade front
+            c.tag_lower(item)
+
+    def _ribbon_palette(self):
+        """(shadow, echo, main) colours for the current theme/state."""
+        if self.state == "transcribing":
+            return ("#d97706", "#fcd34d", self.t["transcribing"])
+        return (self.t["ribbon_shadow"], self.t["ribbon_echo"],
+                self.t["ribbon"])
+
+    def _paint_ribbon(self):
+        for item, (offset, scale, _width), fill in zip(
+                self.ribbons, self._ribbon_specs, self._ribbon_palette()):
+            self.canvas.coords(item, *ribbon_points(
+                self.W, self.H, phase=self._phase,
+                amplitude=self._amplitude, phase_offset=offset,
+                amplitude_scale=scale))
+            self.canvas.itemconfigure(item, fill=fill, state="normal")
 
     def set_theme(self, theme):
         """Switch pill colours live (Tk thread)."""
@@ -304,11 +374,10 @@ class Overlay:
             self.canvas.delete(item)
         self._draw_pill()
         try:
-            self.win.attributes("-alpha", 1.0)
+            self.win.attributes("-alpha", self.t["glass_alpha"])
         except tk.TclError:
             pass
-        for bar in self.bars:
-            self.canvas.itemconfigure(bar, fill=self.t["accent"])
+        self._paint_ribbon()
 
     # ---- public, thread-safe ----
     def show_ready(self, hotkey):
@@ -327,16 +396,16 @@ class Overlay:
     def _show(self, state, text, auto_hide_ms):
         self.state = state
         self._started = time.monotonic()
-        for bar in self.bars:
-            self.canvas.itemconfigure(bar, state="normal")
+        self._last_tick = self._started
+        self._paint_ribbon()
         if self._hide_id:
             self.root.after_cancel(self._hide_id)
             self._hide_id = None
         self.win.deiconify()
         self.win.lift()
         self.win.attributes("-topmost", True)
-        try:  # solid pill: keep alpha pinned at 1.0
-            self.win.attributes("-alpha", 1.0)
+        try:  # frosted glass: keep the theme translucency pinned
+            self.win.attributes("-alpha", self.t["glass_alpha"])
         except tk.TclError:
             pass
         if self._tick_id is None:
@@ -346,6 +415,8 @@ class Overlay:
 
     def _hide(self):
         self.state = None
+        self._amplitude = 0.0
+        self._last_tick = None
         if self._hide_id:
             self.root.after_cancel(self._hide_id)
             self._hide_id = None
@@ -358,20 +429,25 @@ class Overlay:
         if self.state is None:
             self._tick_id = None
             return
-        self._phase += 0.35
-        cy = self.H // 2
+        # ~30fps, timed by elapsed time (not a fixed step) so the
+        # ribbon glides evenly even if a frame lands late; amplitude
+        # eases toward the state's target, so ready -> listening ->
+        # transcribing never jumps.
+        now = time.monotonic()
+        dt = 0.033 if self._last_tick is None else min(
+            0.08, max(0.001, now - self._last_tick))
+        self._last_tick = now
         if self.state == "listening":
-            fill, speed, maxamp = self.t["accent"], 1.6, 7
+            speed, target = 7.2, 7.2
         elif self.state == "transcribing":
-            fill, speed, maxamp = self.t["transcribing"], 0.8, 5
-        else:  # ready: gentle waveform flash
-            fill, speed, maxamp = self.t["accent"], 1.0, 4
-        for i, bar in enumerate(self.bars):
-            amp = 2 + (maxamp - 2) * abs(math.sin(self._phase * speed + i * 0.9))
-            x = self._bar_x(i)
-            self.canvas.coords(bar, x, cy - amp, x, cy + amp)
-            self.canvas.itemconfigure(bar, fill=fill)
-        self._tick_id = self.root.after(80, self._tick)
+            speed, target = 4.4, 5.2
+        else:  # ready: gentle ribbon
+            speed, target = 5.2, 3.6
+        self._phase += dt * speed
+        self._amplitude += (target - self._amplitude) * (
+            1.0 - math.exp(-dt * 10.0))
+        self._paint_ribbon()
+        self._tick_id = self.root.after(33, self._tick)
 
 
 class Dictation:
@@ -792,7 +868,7 @@ class Dictation:
                          "Fix basic grammar locally, no internet",
                          self.grammar_fix)
         self._toggle_row(r, 328, "Symbol Commands",
-                         "Say \u201cat sign Sharad\u201d to get @Sharad",
+                         "Say \u201cat sign AirScript\u201d to get @AirScript",
                          self.symbol_commands)
         self._toggle_row(r, 394, "Restore Clipboard",
                          "Put your old clipboard back after paste",

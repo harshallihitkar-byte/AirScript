@@ -92,7 +92,7 @@ def download_percent(done, total):
 # VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. At a year
 # change, set VERSION_YEAR to the new year and VERSION_FIRST_BUILD to
 # that year's first build number before pushing it.
-APP_BUILD = 30
+APP_BUILD = 31
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 
@@ -105,6 +105,34 @@ def version_label(build=None):
     return f"{VERSION_YEAR}.{n - VERSION_FIRST_BUILD + 1:02d}"
 
 APP_VERSION = version_label()
+
+def ribbon_points(width=110, height=28, phase=0.0, amplitude=0.0,
+                  phase_offset=0.0, amplitude_scale=1.0, samples=41):
+    """Flat Tk canvas coords for one strand of the Flowing Ribbon pill.
+
+    The strand is a tapered sine ribbon: both ends settle exactly on
+    the pill centre line, the middle carries the full amplitude, and
+    increasing ``phase`` moves the wave left-to-right. A faint second
+    harmonic keeps it organic instead of mechanically perfect. The
+    returned y values never exceed ``amplitude * amplitude_scale``
+    from the centre, so the caller can guarantee pill clearance.
+    """
+    width, height = float(width), float(height)
+    samples = max(9, int(samples))
+    margin = width * 0.164          # 18px on the 110px pill
+    x0, x1, cy = margin, width - margin, height / 2.0
+    amp = max(0.0, float(amplitude)) * max(0.0, float(amplitude_scale))
+    points = []
+    for i in range(samples):
+        u = i / (samples - 1)
+        envelope = math.sin(math.pi * u) ** 0.8
+        wave = (math.sin(2 * math.pi * 1.35 * u - phase + phase_offset)
+                + 0.18 * math.sin(2 * math.pi * 2.7 * u
+                                  - phase * 1.35 + phase_offset))
+        points.extend((x0 + (x1 - x0) * u,
+                       cy + amp * envelope * wave / 1.18))
+    return points
+
 MODIFIERS = {"ctrl", "alt", "shift", "win"}
 # keys allowed as the non-modifier part of a hotkey
 NAMED_KEYS = {"space", "tab", "caps lock", "f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"}
@@ -404,7 +432,7 @@ _SYMBOL_MAP = dict(_SYMBOL_COMMANDS)
 def apply_symbol_commands(text, capitalize=False):
     """Replace spoken symbol/formatting commands with the actual marks.
 
-    Examples: 'at sign Sharad' -> '@Sharad', 'hash tag release' ->
+    Examples: 'at sign AirScript' -> '@AirScript', 'hash tag release' ->
     '#release', 'hello new line world' -> 'hello\\nworld',
     'done full stop' -> 'done.'. A punctuation mark Whisper already
     added after the command phrase is consumed, so 'full stop.' does
@@ -413,7 +441,7 @@ def apply_symbol_commands(text, capitalize=False):
     if not text:
         return text or ""
     t = _SYMBOL_RE.sub(lambda m: _SYMBOL_MAP[m.group(1).lower()], text)
-    # Attach prefix symbols to the following word: '@ Sharad' -> '@Sharad'.
+    # Attach prefix symbols to the following word: '@ AirScript' -> '@AirScript'.
     t = re.sub(r"([@#$₹+])\s+(?=\w)", r"\1", t)
     t = re.sub(r"(\()\s+", r"\1", t)
     # Joiners sit tight between words: 'file underscore name' -> file_name.
