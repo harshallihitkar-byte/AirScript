@@ -243,7 +243,7 @@ class TestSymbolCommands(unittest.TestCase):
                          "#release notes")
         self.assertEqual(apply_symbol_commands("at the rate AirScript"), "@AirScript")
         # Misheard variants of "at sign" still give @.
-        for heard in ("add sign", "at sine", "add sine", "ad sign",
+        for heard in ("add sign", "at sine", "add sine", "ad sign", "at rate",
                       "add symbol"):
             self.assertEqual(
                 apply_symbol_commands(f"message {heard} AirScript"),

@@ -245,3 +245,6 @@ Version 2026.17 (internal build 37): Symbol Commands now also
 accept misheard variants of "at sign" -- "add sign", "at sine",
 "add sine", "ad sign" and "add symbol" all give @, since Whisper
 often hears "add sign".
+
+Version 2026.18 (internal build 38): "at rate" also gives @
+(alongside "at the rate").
