@@ -8,7 +8,7 @@ No account, no cloud, no word limit. Local Whisper (faster-whisper, **small** de
 2. Double-click **`install.bat`** (one time).
 3. Double-click **`run.bat`**.
 4. Click where you want text, hold **Ctrl+Alt** (either order), speak, release
-   either key. A small frosted-glass pill with a flowing ribbon animation at the bottom centre confirms
+   either key. A small clear-glass pill with a flowing ribbon animation at the exact bottom centre confirms
    it while held / transcribing, then hides and text is pasted.
    First dictation downloads the model (~500 MB for small), then fully offline.
    ~1–3 s wait for 10 s speech on CPU; RAM ~1–2 GB.
@@ -62,7 +62,7 @@ Cleanup + config/hotkey logic, pure stdlib, runs anywhere.
 - Clipboard restore is best-effort (0.35 s delay); very slow apps could paste the old text.
 - Not yet tested on Harshal's PC: mic, global hotkey, tray, paste need the Windows check.
 
-Font: Lora (SIL OFL 1.1, licence in `fonts/OFL.txt`), bundled subset in `fonts_data.py`, registered privately at startup — no install needed. Floating pill: frosted-glass 110x28 capsule (translucent fill, glass edge, top sheen), Flowing Ribbon animation only (three layered tapered strands, gold in Light / blue-violet in Dark, eased amplitude, ~30fps), bottom-centre.
+Font: Lora (SIL OFL 1.1, licence in `fonts/OFL.txt`), bundled subset in `fonts_data.py`, registered privately at startup — no install needed. Floating pill: clear-glass 92x24 capsule (see-through fill, bright glass edge, top sheen), placed at the exact bottom centre of the Windows work area on every show, Flowing Ribbon animation only (three layered tapered strands, gold in Light / blue-violet in Dark, eased amplitude, ~30fps), bottom-centre.
 
 ## Updates
 The Settings tab shows **Version YYYY.NN** (year-based: 2026.01, 2026.02,
@@ -206,3 +206,11 @@ amber while transcribing), with eased amplitude between ready /
 listening / transcribing and elapsed-time ~30fps timing for a
 cleaner, more premium glide. The Symbol Commands example now reads
 "at sign AirScript" -> @AirScript.
+
+Version 2026.12 (internal build 32): pill refined -- smaller
+clear-glass 92x24 capsule (more see-through than the frosted
+2026.11 pill, brighter edge/sheen, ribbon colours deepened so it
+stays readable) placed at the exact bottom centre of the Windows
+work area (taskbar excluded) and re-placed on every show, so it
+can no longer sit left of centre after resolution/scaling/taskbar
+changes. Flowing Ribbon effect unchanged, scaled to the new size.

@@ -92,7 +92,7 @@ def download_percent(done, total):
 # VERSION_YEAR is VERSION_FIRST_BUILD and shows as YYYY.01. At a year
 # change, set VERSION_YEAR to the new year and VERSION_FIRST_BUILD to
 # that year's first build number before pushing it.
-APP_BUILD = 31
+APP_BUILD = 32
 VERSION_YEAR = 2026
 VERSION_FIRST_BUILD = 21
 
@@ -106,7 +106,19 @@ def version_label(build=None):
 
 APP_VERSION = version_label()
 
-def ribbon_points(width=110, height=28, phase=0.0, amplitude=0.0,
+def pill_position(work_area, width=92, height=24, bottom_margin=18):
+    """Top-left (x, y) for the pill: exact horizontal centre of the
+    usable work area (primary screen minus taskbar), sitting
+    ``bottom_margin`` px above its bottom edge. Centring on the work
+    area -- not the raw screen -- keeps the pill truly centred even
+    with a side taskbar, and re-placing on every show keeps it exact
+    after resolution / taskbar changes."""
+    left, top, right, bottom = (int(v) for v in work_area)
+    x = left + (right - left - int(width)) // 2
+    y = bottom - int(height) - int(bottom_margin)
+    return x, y
+
+def ribbon_points(width=92, height=24, phase=0.0, amplitude=0.0,
                   phase_offset=0.0, amplitude_scale=1.0, samples=41):
     """Flat Tk canvas coords for one strand of the Flowing Ribbon pill.
 
@@ -119,7 +131,7 @@ def ribbon_points(width=110, height=28, phase=0.0, amplitude=0.0,
     """
     width, height = float(width), float(height)
     samples = max(9, int(samples))
-    margin = width * 0.164          # 18px on the 110px pill
+    margin = width * 0.164          # ~15px on the 92px pill
     x0, x1, cy = margin, width - margin, height / 2.0
     amp = max(0.0, float(amplitude)) * max(0.0, float(amplitude_scale))
     points = []

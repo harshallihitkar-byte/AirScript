@@ -10,7 +10,7 @@ from core import (APP_BUILD, APP_VERSION, Config, MODEL_FILES,
                   clean_text, fix_grammar, download_percent, downloaded_model_path,
                   format_bytes, is_model_downloaded, local_model_dir,
                   model_from_label, model_label, model_repo_id,
-                  normalize_vocabulary, parse_hotkey, ribbon_points,
+                  normalize_vocabulary, parse_hotkey, pill_position, ribbon_points,
                   transcribe_options, trim_silence, version_label,
                   MODELS, MODEL_LABELS)
 import updater
@@ -29,20 +29,20 @@ THEMES = {
                   sub="#7a6e5c", faint="#b0a28a", accent="#b08d2a",
                   accent_dark="#96741f", soft="#f4eacd", pill_edge="#d6be82",
                   pill_bg="#fffdf8", pill_text="#2b2620", toggle_off="#d8cebc",
-                  ribbon="#df9d12", ribbon_echo="#f0c75e",
-                  ribbon_shadow="#b9851f", glass_bg="#fbf6e9",
-                  glass_sheen="#ffffff", glass_shade="#eadfc4",
-                  glass_edge="#d9bd7a", glass_alpha=0.90,
+                  ribbon="#e59a00", ribbon_echo="#ffd166",
+                  ribbon_shadow="#9a6a00", glass_bg="#ffffff",
+                  glass_sheen="#ffffff", glass_shade="#b98f2e",
+                  glass_edge="#e3c878", glass_alpha=0.58,
                   transcribing="#c98a1b", tray_bg=(255,253,248),
                   tray_soft=(244,234,205), tray_accent=(176,141,42)),
     "dark": dict(bg="#0b1220", card="#121e33", edge="#24365a", ink="#eaf2ff",
                  sub="#a9bcd8", faint="#7d90b3", accent="#38bdf8",
                  accent_dark="#0284c7", soft="#16324f", pill_edge="#2b4a73",
                  pill_bg="#0e1930", pill_text="#eaf2ff", toggle_off="#2a3d5f",
-                 ribbon="#38bdf8", ribbon_echo="#818cf8",
-                 ribbon_shadow="#2563eb", glass_bg="#13233f",
-                 glass_sheen="#4a739e", glass_shade="#0a1526",
-                 glass_edge="#5b8cc0", glass_alpha=0.92,
+                 ribbon="#4cc9ff", ribbon_echo="#a5b4fc",
+                 ribbon_shadow="#2563eb", glass_bg="#10233f",
+                 glass_sheen="#bfe3ff", glass_shade="#071426",
+                 glass_edge="#8fc7f2", glass_alpha=0.62,
                  transcribing="#fbbf24", tray_bg=(11,18,32),
                  tray_soft=(22,50,79), tray_accent=(56,189,248)),
 }
@@ -243,12 +243,12 @@ def _acquire_single_instance():
 
 
 class Overlay:
-    """Always-on-top floating pill, bottom-centre: small solid 110x28
-    frosted-glass capsule with the Flowing Ribbon animation only
-    (no text/time, no side circles), both themes.
+    """Always-on-top floating pill, exact bottom-centre of the work
+    area: smaller clear-glass 92x24 capsule with the Flowing Ribbon
+    animation only (no text/time, no side circles), both themes.
     All methods are safe to call from worker threads (marshalled to Tk)."""
 
-    W, H = 110, 28
+    W, H = 92, 24
     _TRANSPARENT = "#010101"  # keyed out via -transparentcolor on Windows
 
     def __init__(self, root, theme="light"):
@@ -270,14 +270,11 @@ class Overlay:
         except tk.TclError:
             pass                               # non-Windows: pill still shows
         try:
-            win.attributes("-alpha", self.t["glass_alpha"])  # frosted glass
+            win.attributes("-alpha", self.t["glass_alpha"])  # clear glass
         except tk.TclError:
             pass
         win.configure(bg=self._TRANSPARENT)
-        sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
-        x = (sw - self.W) // 2
-        y = sh - self.H - 90                  # bottom-centre, above taskbar
-        win.geometry(f"{self.W}x{self.H}+{x}+{y}")
+        self._place_pill()                     # exact bottom-centre
         self.canvas = tk.Canvas(win, width=self.W, height=self.H,
                                 bg=self._TRANSPARENT, highlightthickness=0, bd=0)
         self.canvas.pack()
@@ -287,9 +284,9 @@ class Overlay:
         # shadow, a pale echo and the main ribbon -- all tapered to
         # the centre line at both ends. No text/time/dot/circles.
         # (phase offset, amplitude scale, line width) back-to-front.
-        self._ribbon_specs = ((0.65, 0.78, 2.0),
-                              (-0.55, 0.88, 2.5),
-                              (0.0, 1.0, 4.0))
+        self._ribbon_specs = ((0.65, 0.78, 1.6),
+                              (-0.55, 0.88, 2.0),
+                              (0.0, 1.0, 3.4))
         self.ribbons = [
             self.canvas.create_line(
                 *ribbon_points(self.W, self.H, phase_offset=offset),
@@ -298,6 +295,31 @@ class Overlay:
             for offset, _scale, width in self._ribbon_specs]
         self._paint_ribbon()
         win.withdraw()
+
+    def _work_area(self):
+        """Usable primary-screen rect (left, top, right, bottom):
+        Windows work area excludes the taskbar, so centring on it is
+        exact even with a side taskbar. Falls back to the full screen."""
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                from ctypes import wintypes
+                rect = wintypes.RECT()
+                # SPI_GETWORKAREA = 0x0030
+                if ctypes.windll.user32.SystemParametersInfoW(
+                        0x0030, 0, ctypes.byref(rect), 0):
+                    return rect.left, rect.top, rect.right, rect.bottom
+            except Exception:
+                log.exception("work area lookup failed; full screen")
+        return (0, 0, self.win.winfo_screenwidth(),
+                self.win.winfo_screenheight())
+
+    def _place_pill(self):
+        """Exact bottom-centre of the work area. Called at startup and
+        on every show, so the pill can never sit left of centre after
+        a resolution, scaling or taskbar change."""
+        x, y = pill_position(self._work_area(), self.W, self.H)
+        self.win.geometry(f"{self.W}x{self.H}{x:+d}{y:+d}")
 
     def _capsule_points(self, inset=1.0):
         """Capsule outline points (semicircular ends) at an inset."""
@@ -328,7 +350,7 @@ class Overlay:
         return pts
 
     def _draw_pill(self):
-        # Frosted glass capsule: translucent theme fill (window alpha
+        # Clear glass capsule: see-through theme fill (window alpha
         # in _show/set_theme), bright glass edge, an inner hairline,
         # a top sheen arc and a soft bottom shade -- one proper
         # capsule only, semicircular ends, no side circles.
@@ -339,10 +361,10 @@ class Overlay:
                              width=1),
             c.create_polygon(self._capsule_points(2.5), smooth=False,
                              fill="", outline=t["glass_sheen"], width=1),
-            c.create_line(*self._capsule_arc(3.5, top=True),
+            c.create_line(*self._capsule_arc(3.0, top=True),
                           fill=t["glass_sheen"], width=2,
                           capstyle="round", joinstyle="round"),
-            c.create_line(*self._capsule_arc(3.5, top=False),
+            c.create_line(*self._capsule_arc(3.0, top=False),
                           fill=t["glass_shade"], width=1,
                           capstyle="round", joinstyle="round"),
         ]
@@ -401,10 +423,11 @@ class Overlay:
         if self._hide_id:
             self.root.after_cancel(self._hide_id)
             self._hide_id = None
+        self._place_pill()       # exact bottom-centre, every show
         self.win.deiconify()
         self.win.lift()
         self.win.attributes("-topmost", True)
-        try:  # frosted glass: keep the theme translucency pinned
+        try:  # clear glass: keep the theme translucency pinned
             self.win.attributes("-alpha", self.t["glass_alpha"])
         except tk.TclError:
             pass
@@ -438,11 +461,11 @@ class Overlay:
             0.08, max(0.001, now - self._last_tick))
         self._last_tick = now
         if self.state == "listening":
-            speed, target = 7.2, 7.2
+            speed, target = 7.2, 6.0
         elif self.state == "transcribing":
-            speed, target = 4.4, 5.2
+            speed, target = 4.4, 4.4
         else:  # ready: gentle ribbon
-            speed, target = 5.2, 3.6
+            speed, target = 5.2, 3.0
         self._phase += dt * speed
         self._amplitude += (target - self._amplitude) * (
             1.0 - math.exp(-dt * 10.0))
